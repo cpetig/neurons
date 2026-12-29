@@ -139,6 +139,7 @@ canvas { display: block; width: 100%; }
         </div>
       </div>
       <p class="hint"><b data-t="biasName"></b> <span data-t="biasText"></span></p>
+      <p class="hint" id="rate"><b data-t="rateName"></b> <span id="rateText"></span></p>
       <p class="hint"><b id="actName"></b> <span id="actText"></span></p>
     </section>
   </div>
@@ -242,10 +243,13 @@ const TEXT = {
     arrive: ['Multiplied, but not there yet.', 'The dots are the results: blue speaks for it, orange against it, bigger counts more. Next they enter the neurons.'],
     answered: 'Each neuron has added up its dots and its bias, and the curve made an answer of it. Is it right?',
     same: ['Hardly anything changed.', 'It already knew this picture well. Next one?'],
-    bad: a => ['Wrong by a lot.', `Correct answer: ${a}. The pink dots carry the error back to the multipliers. Nothing has changed yet.`],
-    mid: a => ['Not sure enough.', `Correct answer: ${a}. The pink dots carry the error back to the multipliers. Nothing has changed yet.`],
-    fine: a => ['Right!', `Correct answer: ${a}. Small error, small pink dots. Nothing has changed yet.`],
-    after: (a, b) => ['Now the multipliers have changed.', `For this picture it was ${a}% off, now it is ${b}% off. Next one?`],
+    bad: a => ['Wrong by a lot.', `Correct answer: ${a}. The pink bar on each curve is the error: how far the answer is from where it should be.`],
+    mid: a => ['Not sure enough.', `Correct answer: ${a}. The pink bar on each curve is the error: how far the answer is from where it should be.`],
+    fine: a => ['Right!', `Correct answer: ${a}. The pink bar on each curve is the error: how far the answer is from where it should be.`],
+    after: (a, b) => ['Now the multipliers have changed.', `Each one by its pink amount. For this picture it was ${a}% off, now it is ${b}% off. Next one?`],
+    back: ['The error travels back.', 'Every multiplier that took part gets its share. So does the bias.'],
+    amount: (e, x, r, d) => ['Change = error × input × learning rate', `Framed example: ${gapText(e)} × ${plain(x)} × ${plain(r)} ≈ ${precise(d)}. A black pixel took no part, so nothing changes there. The bias counts as input 1.`],
+    rateName: 'The learning rate sets the step size.', rateText: (one, all, n) => `One step uses ${plain(one)}: big enough to see, small enough not to forget the other pictures. “Train” works out the changes for all ${n} pictures, takes the average and uses a rate of ${plain(all)}.`,
     training: (r, n) => [`${r} of ${n} pictures right`, 'Guess, compare, adjust. Again and again.'],
     paused: (r, n) => [`Paused: ${r} of ${n} pictures right`, 'Press “Train” to carry on.'],
     done: (r, n) => [`Learned! ${r} of ${n} pictures right.`, 'Look at the multipliers: plus for the triangle’s bright pixels, minus for the dark one. Now test your own picture.'],
@@ -287,10 +291,13 @@ const TEXT = {
     arrive: ['Multipliziert, aber noch nicht angekommen.', 'Die Punkte sind die Ergebnisse: Blau spricht dafür, Orange dagegen, größer zählt mehr. Gleich erreichen sie die Neuronen.'],
     answered: 'Jedes Neuron hat seine Punkte und den Bias zusammengezählt, die Kurve macht daraus eine Antwort. Stimmt sie?',
     same: ['Fast nichts geändert.', 'Dieses Bild kannte sie schon gut. Noch eins?'],
-    bad: a => ['Weit daneben.', `Richtig wäre: ${a}. Die pinken Punkte tragen den Fehler zurück zu den Multiplikatoren. Noch ist nichts geändert.`],
-    mid: a => ['Noch zu unsicher.', `Richtig wäre: ${a}. Die pinken Punkte tragen den Fehler zurück zu den Multiplikatoren. Noch ist nichts geändert.`],
-    fine: a => ['Richtig!', `Richtige Antwort: ${a}. Kleiner Fehler, kleine pinke Punkte. Noch ist nichts geändert.`],
-    after: (a, b) => ['Jetzt sind die Multiplikatoren geändert.', `Bei diesem Bild lag sie ${a} % daneben, jetzt ${b} %. Noch eins?`],
+    bad: a => ['Weit daneben.', `Richtig wäre: ${a}. Der pinke Balken an jeder Kurve ist der Fehler: So weit liegt die Antwort vom Ziel entfernt.`],
+    mid: a => ['Noch zu unsicher.', `Richtig wäre: ${a}. Der pinke Balken an jeder Kurve ist der Fehler: So weit liegt die Antwort vom Ziel entfernt.`],
+    fine: a => ['Richtig!', `Richtig wäre: ${a}. Der pinke Balken an jeder Kurve ist der Fehler: So weit liegt die Antwort vom Ziel entfernt.`],
+    after: (a, b) => ['Jetzt sind die Multiplikatoren geändert.', `Jeder um seinen pinken Betrag. Bei diesem Bild lag sie ${a} % daneben, jetzt ${b} %. Noch eins?`],
+    back: ['Der Fehler wandert zurück.', 'Jeder beteiligte Multiplikator bekommt seinen Anteil. Der Bias auch.'],
+    amount: (e, x, r, d) => ['Änderung = Fehler × Eingabe × Lernrate', `Umrahmtes Beispiel: ${gapText(e)} × ${plain(x)} × ${plain(r)} ≈ ${precise(d)}. Ein schwarzes Feld war nicht beteiligt, dort ändert sich nichts. Beim Bias zählt die Eingabe als 1.`],
+    rateName: 'Die Lernrate bestimmt die Schrittgröße.', rateText: (one, all, n) => `Ein Schritt nutzt ${plain(one)}: groß genug, um etwas zu sehen, klein genug, um die anderen Bilder nicht zu vergessen. „Trainieren“ berechnet die Änderungen für alle ${n} Bilder, nimmt den Durchschnitt und eine Lernrate von ${plain(all)}.`,
     training: (r, n) => [`${r} von ${n} Bildern richtig`, 'Tippen, vergleichen, anpassen. Immer wieder.'],
     paused: (r, n) => [`Pause: ${r} von ${n} Bildern richtig`, 'Mit „Trainieren“ geht es weiter.'],
     done: (r, n) => [`Gelernt! ${r} von ${n} Bildern richtig.`, 'Sehen Sie die Multiplikatoren: Plus für die hellen Felder des Dreiecks, Minus für das dunkle. Testen Sie jetzt ein eigenes Bild.'],
@@ -315,12 +322,17 @@ let history = [Core.miss(learned, set)], message = ['hello'], mood = '', trainin
 const defaults = () => Core.FEATURES.map(w => w.slice());
 let hand = defaults();   // chapter 1: the neurons set by hand
 let sums = [0, 0];     // where each neuron sits on its curve (glides to the true value)
+let delta = null;        // planned (then applied) change of every multiplier and bias, plus the example that is explained
 let pending = false;     // the dots have not reached the neurons yet, so these show nothing
 let flow = null, target = null, hover = null, lastSay = 0, lastImage = 0;
 
 // ---------- text ----------
 // Signed number with one decimal, in the notation of the chosen language.
 const signed = v => Math.abs(v) < 0.05 ? '0' : (v < 0 ? '−' : '+') + Math.abs(v).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// Changes need two decimals; errors are shown in percent.
+const precise = v => Math.abs(v) < 0.005 ? '0' : (v < 0 ? '−' : '+') + Math.abs(v).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const plain = v => v.toLocaleString(lang, { maximumFractionDigits: 2 }).replace('-', '−');
+const gapText = v => { const n = Math.round(v * 100); return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}%`; };
 const brightness = v => v.toLocaleString(lang, { maximumFractionDigits: 2 });
 const state = () => { const [a, b] = Core.guess(net, image).map(v => v > 0.5); return a && b ? 'both' : a ? 'left' : b ? 'bottom' : 'none'; };
 let bent = true;         // chapter 1: activation function curved or straight
@@ -380,7 +392,7 @@ function renderUI() {
   document.querySelectorAll('.chapters a').forEach(a => a.getAttribute('href') === '#' + chapter ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('learnPanel').hidden = $('actions').hidden = chapter !== 'learn';
   $('tools').hidden = chapter !== 'look'; $('restore').disabled = untouched() && bent;
-  $('act').hidden = chapter !== 'look';
+  $('act').hidden = chapter !== 'look'; $('rate').hidden = chapter !== 'learn'; $('rateText').textContent = T.rateText(STEP_RATE, RATE, set.length);
   document.querySelectorAll('[data-bent]').forEach(e => e.setAttribute('aria-pressed', !!+e.dataset.bent === bent));
   $('actName').textContent = straight() ? T.flatName : T.actName; $('actText').textContent = straight() ? T.flatText : T.actText;
   hand.forEach((w, n) => $('bias' + n).value = w[4]);
@@ -398,7 +410,7 @@ function renderUI() {
 }
 
 // ---------- actions ----------
-function stop() { run++; training = busy = pending = false; flow = target = null; const f = go; go = null; f?.(false); }
+function stop() { run++; training = busy = pending = false; flow = target = delta = null; const f = go; go = null; f?.(false); }
 function open(name) {
   stop(); chapter = name; net = name === 'learn' ? learned : hand;
   if (name === 'learn') say('hello'); else { image = [1, 0, 1, 0]; sayLook(); }
@@ -436,16 +448,25 @@ async function learnFrom(ex) {
   // 2. the neurons add up and answer
   flow = null; pending = false; say('answered');
   if (!await confirm()) return;
-  // 3. compare; the error travels back and stops in front of the multipliers
+  // 3. compare: the error is the gap between answer and target
   target = ex.t;
   const before = Core.off(net, ex), g = Core.gradient(net, [ex]), good = Core.isRight(net, ex);
   const name = ANSWERS.find(a => a[1].every((v, i) => v === ex.t[i]))[0];
   const worst = Math.max(...Core.guess(net, ex.x).map((v, n) => Math.abs(v - ex.t[n])));
   const [key, m] = worst > 0.65 ? ['bad', 'bad'] : good && worst < 0.25 ? ['fine', 'good'] : ['mid', ''];
   say(key, [name], m);
-  if (!await animate(3000, k => flow = { dir: -1, k, stop: true, size: g.map(w => w.map(v => Math.sqrt(Math.abs(v)))) }, id)) return;
   if (!await confirm()) return;
-  // 4. only now do the multipliers and the bias change
+  // 4. the error travels back and stops in front of the multipliers; the size of each change appears
+  say('back');
+  if (!await animate(3000, k => flow = { dir: -1, k, stop: true, size: g.map(w => w.map(v => Math.sqrt(Math.abs(v)))) }, id)) return;
+  const change = g.map(w => w.map(v => -STEP_RATE * v)), spots = [0, 1].flatMap(n => [0, 1, 2, 3, 4].map(i => ({ n, i })));
+  const largest = list => list.reduce((a, b) => Math.abs(change[b.n][b.i]) > Math.abs(change[a.n][a.i]) ? b : a);
+  let shownSpot = largest(spots.filter(c => c.i < 4));
+  if (Math.abs(change[shownSpot.n][shownSpot.i]) < 0.005) shownSpot = largest(spots);      // all pixels black: explain the bias
+  const { n, i } = shownSpot;
+  delta = { change, n, i }; say('amount', [ex.t[n] - Core.guess(net, ex.x)[n], i < 4 ? ex.x[i] : 1, STEP_RATE, change[n][i]]);
+  if (!await confirm()) return;
+  // 5. only now do the multipliers and the bias change
   flow = null; update(Core.learn(net, [ex], STEP_RATE));
   const a = Math.round(before * 100), b = Math.round(Core.off(net, ex) * 100);
   b < a ? say('after', [a, b], key === 'fine' ? 'good' : '') : say('same', [], 'good');
@@ -502,9 +523,10 @@ function drawNet() {
   };
   for (const c of wires) { line(c.x1, c.y1, c.xm, c.ym, c.v); line(c.xm, c.ym, c.x2, c.y2, c.result); }   // the bias has no input, so both parts are equal
   g.globalAlpha = 1; g.setLineDash([]);
+  const halt = c => Math.min(c.xm + (small ? 25 : 46), c.x2 - 6);     // where the error waits, just behind the multiplier
   if (flow) for (const c of wires) {
     // with stop: halt in front of the neuron, or (backwards) in front of the multiplier
-    const end = !flow.stop ? (flow.dir > 0 ? c.x2 : c.x1) : flow.dir > 0 ? c.x2 - (small ? 13 : 24) : Math.min(c.xm + (small ? 25 : 46), c.x2 - 6);
+    const end = !flow.stop ? (flow.dir > 0 ? c.x2 : c.x1) : flow.dir > 0 ? c.x2 - (small ? 13 : 24) : halt(c);
     const x = flow.dir > 0 ? c.x1 + (end - c.x1) * flow.k : c.x2 + (end - c.x2) * flow.k, y = c.y1 + (c.y2 - c.y1) * (x - c.x1) / (c.x2 - c.x1);
     // forwards: the input travels to the x and leaves it as the result; backwards: the share of the error
     const after = c.i === 4 || x > c.xm, size = flow.dir < 0 ? flow.size[c.n][c.i] : after ? Math.min(1.3, Math.sqrt(Math.abs(c.result) / 5)) : c.input;
@@ -525,6 +547,19 @@ function drawNet() {
     g.fillStyle = c.v > 0 && strength > 0.55 ? '#fff' : INK; g.fillText(t, c.xm, c.ym + 1);
     const at = `left:${(x - 2).toFixed(1)}px;top:${(y - 2).toFixed(1)}px;width:${(tw + 4).toFixed(1)}px;height:${th + 4}px`, hit = cellButtons[c.n * 4 + c.i];
     if (hit.at !== at) { hit.at = at; hit.style.cssText = at; }
+  }
+  // how much each multiplier and the bias change
+  if (delta) for (const c of wires) {
+    if (small && c.i === 4) continue;      // on phones the change of the bias stands beside its value
+    const t = precise(delta.change[c.n][c.i]), y0 = c.y1 + (c.y2 - c.y1) * (halt(c) - c.x1) / (c.x2 - c.x1);
+    F(small ? 10.5 : 16, 700); const tw = g.measureText(t).width + 6, th = small ? 12 : 20;
+    const x = small ? (c.i < 4 ? c.xm : halt(c)) : halt(c) + 16 + tw / 2, y = small ? (c.i < 4 ? c.ym + 16 : y0 + 14) : y0;
+    g.fillStyle = '#ffffffee'; g.beginPath(); g.roundRect(x - tw / 2, y - th / 2, tw, th, 5); g.fill();
+    g.fillStyle = ERROR; g.fillText(t, x, y + 1);
+    if (c.n === delta.n && c.i === delta.i && busy) {
+      const box = c.i < 4 ? { w: small ? 42 : 76, h: small ? 24 : 36, x: c.xm, y: c.ym } : { w: tw + 6, h: th + 6, x, y };
+      g.strokeStyle = ERROR; g.lineWidth = small ? 2.5 : 4; g.beginPath(); g.roundRect(box.x - box.w / 2, box.y - box.h / 2, box.w, box.h, 10); g.stroke();
+    }
   }
   for (let i = 0; i < 4; i++) {
     g.fillStyle = shade(image[i]); g.strokeStyle = INK; g.lineWidth = 2;
@@ -547,7 +582,13 @@ function drawNet() {
     g.restore();
     g.strokeStyle = INK; g.lineWidth = !pending && out[n] > 0.5 ? 5 : 2; g.beginPath(); g.roundRect(x, y, box, box, 14); g.stroke();
     const b = shown[n][4]; g.fillStyle = INK; F(small ? 13 : 16, 700);
-    g.fillText(`Bias ${signed(b)}`, nx, y + box + (small ? 12 : 13));
+{
+      const t = `Bias ${signed(b)}`, c = small && delta ? ` ${precise(delta.change[n][4])}` : '';
+      if (c) F(11, 700);
+      const a = g.measureText(t).width, e = g.measureText(c).width, ty = y + box + (small ? 12 : 13);
+      g.fillText(t, nx - e / 2, ty); g.fillStyle = ERROR; g.fillText(c, nx + a / 2, ty); g.fillStyle = INK;
+      if (c && delta.i === 4 && delta.n === n && busy) { g.strokeStyle = ERROR; g.lineWidth = 2; g.beginPath(); g.roundRect(nx - (a + e) / 2 - 3, ty - 8, a + e + 6, 16, 5); g.stroke(); }
+    }
     // its output: the sum of everything (left-right) goes through the curve and becomes the answer (up-down)
     const bx = nx + half + (small ? 10 : 24), bw = w - bx - 4, py = y + (small ? 22 : 34), ph = y + box - py;
     const X = z => bx + (Math.max(-14, Math.min(14, z)) + 14) / 28 * bw, Y = v => py + ph - 3 - Math.max(0, Math.min(1, v)) * (ph - 6);
@@ -563,6 +604,13 @@ function drawNet() {
     const sx = X(b), sy = py + ph;
     g.strokeStyle = sums[n] >= b ? PLUS : MINUS; g.lineWidth = small ? 4 : 6; g.beginPath(); g.moveTo(sx, sy); g.lineTo(dx, sy); g.stroke();
     g.beginPath(); g.arc(sx, sy, small ? 4 : 5.5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
+    if (target && Math.abs(target[n] - out[n]) > 0.02) {     // the error: from the answer to where it should be
+      const ty = Y(target[n]), left = dx - bx > bw / 2;
+      g.strokeStyle = ERROR; g.lineWidth = small ? 4 : 6; g.beginPath(); g.moveTo(dx, dy); g.lineTo(dx, ty); g.stroke();
+      F(small ? 12 : 17, 700); g.textAlign = left ? 'right' : 'left'; g.lineWidth = 4; g.strokeStyle = '#eef0f4'; g.fillStyle = ERROR;
+      const tx = dx + (left ? -1 : 1) * (small ? 8 : 12), my = Math.max(py + 10, Math.min(py + ph - 10, (dy + ty) / 2));
+      g.strokeText(gapText(target[n] - out[n]), tx, my); g.fillText(gapText(target[n] - out[n]), tx, my); g.textAlign = 'left';
+    }
     if (!pending) {
     g.beginPath(); g.arc(dx, dy, small ? 6 : 8, 0, 7); g.fillStyle = outputColour(out[n]); g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
     }

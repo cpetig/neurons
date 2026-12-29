@@ -222,11 +222,11 @@ const Core = (() => {
   // Learn from a single dot; the nudge is shrunk until it really helps for that dot.
   function learnOne(p, d) {
     const g = gradient(p, [d]), before = Math.abs(guess(p, d.x, d.y) - d.t);
-    for (let lr = 0.6; lr > 1e-4; lr /= 2) {
-      const q = p.map((w, i) => w - lr * g[i]);
-      if (Math.abs(guess(q, d.x, d.y) - d.t) < before) return q;
+    for (let rate = 0.6; rate > 1e-4; rate /= 2) {
+      const next = p.map((w, i) => w - rate * g[i]);
+      if (Math.abs(guess(next, d.x, d.y) - d.t) < before) return { next, rate };
     }
-    return p;
+    return { next: p, rate: 0 };
   }
   return { useCurve, curve, sum, TASKS, makeDots, init, size, add, remove, hidden, guess, gradient, miss, right, round, learnOne };
 })();
@@ -252,14 +252,17 @@ const TEXT = {
     look: ['It looks at one dot…', 'Only its position goes in, multiplied by the weights. The colour stays hidden.'],
     arrive: ['Not there yet.', 'Each dot is input × weight: blue is plus, orange is minus, bigger counts more. Next they enter the middle neurons.'],
     middle: ['The middle neurons have responded.', 'Each added up its dots; the dot on its curve shows the result. These results now travel on to the answer.'],
-    further: ['The error travels on.', 'Now to the connections in front. Every connection knows its share, but nothing has changed yet.'],
+    further: ['The error is shared out.', 'It travels on through the middle neurons.'],
+    back: ['The error travels back.', 'Every connection to the answer gets its share. So does the bias.'],
+    amount: (e, a, r, d) => ['Change = error × input × learning rate', `The input here is the middle neuron’s result. Framed example: ${gapText(e)} × ${plain(a)} × ${plain(r)} ≈ ${precise(d)}. The pink numbers show every change.`],
+    share: r => ['Here too: share of the error × input × learning rate', `A middle neuron’s share is large if its line to the answer is strong and its curve is steep there. Learning rate: ${plain(r)}.`],
     same: ['Hardly anything changed.', 'It already knew this dot well. Next one?'],
     guess: (c, s) => [`Its guess: ${c}, ${s}% sure.`, 'Now we show it the right answer.'],
-    veryWrong: c => ['Wrong by a lot.', `The dot is ${c}. The pink dots carry the error back: the bigger, the more a connection must change.`],
-    wrong: c => ['Just missed.', `The dot is ${c}. The pink dots carry the error back: the bigger, the more a connection must change.`],
-    unsure: c => ['Right, but unsure.', `The dot is ${c}. The pink dots carry the error back: the bigger, the more a connection must change.`],
-    ok: c => ['Right!', `The dot is ${c}. Small error, small pink dots.`],
-    after: (c, a, b) => ['Now the weights have changed.', `For this dot, “${c}” went from ${a}% to ${b}%. Next one?`],
+    veryWrong: (c, e) => ['Wrong by a lot.', `The dot is ${c}. The machine is off by ${gapText(e)}: that is the error, the pink bar on the last curve.`],
+    wrong: (c, e) => ['Just missed.', `The dot is ${c}. The machine is off by ${gapText(e)}: that is the error, the pink bar on the last curve.`],
+    unsure: (c, e) => ['Right, but unsure.', `The dot is ${c}. The machine is off by ${gapText(e)}: that is the error, the pink bar on the last curve.`],
+    ok: (c, e) => ['Right!', `The dot is ${c}. The machine is off by ${gapText(e)}: that is the error, the pink bar on the last curve.`],
+    after: (c, a, b) => ['Now the weights have changed.', `Each by its pink amount. For this dot, “${c}” went from ${a}% to ${b}%. Next one?`],
     training: (r, n) => [`${r} of ${n} dots right`, 'Guess, compare, adjust. Again and again, with all the dots.'],
     paused: (r, n) => [`Paused: ${r} of ${n} dots right`, 'Press “Train” to carry on.'],
     done: (r, n) => [`Learned! ${r} of ${n} dots right.`, 'Nobody told it the rule. It only corrected its mistakes.'],
@@ -286,14 +289,17 @@ const TEXT = {
     look: ['Sie schaut sich einen Punkt an …', 'Nur seine Lage geht hinein, multipliziert mit den Gewichten. Die Farbe bleibt geheim.'],
     arrive: ['Noch nicht angekommen.', 'Jeder Punkt ist Eingabe × Gewicht: Blau ist plus, Orange ist minus, größer zählt mehr. Gleich erreichen sie die mittleren Neuronen.'],
     middle: ['Die mittleren Neuronen haben reagiert.', 'Jedes hat seine Punkte zusammengezählt, der Punkt auf der Kurve zeigt das Ergebnis. Die Ergebnisse wandern jetzt weiter zur Antwort.'],
-    further: ['Der Fehler wandert weiter.', 'Jetzt zu den vorderen Verbindungen. Jede Verbindung kennt ihren Anteil, aber noch ist nichts geändert.'],
+    further: ['Der Fehler wird aufgeteilt.', 'Er wandert durch die mittleren Neuronen weiter.'],
+    back: ['Der Fehler wandert zurück.', 'Jede Verbindung zur Antwort bekommt ihren Anteil. Der Bias auch.'],
+    amount: (e, a, r, d) => ['Änderung = Fehler × Eingabe × Lernrate', `Die Eingabe ist hier das Ergebnis des mittleren Neurons. Umrahmtes Beispiel: ${gapText(e)} × ${plain(a)} × ${plain(r)} ≈ ${precise(d)}. Die pinken Zahlen zeigen alle Änderungen.`],
+    share: r => ['Auch hier: Fehleranteil × Eingabe × Lernrate', `Der Anteil eines mittleren Neurons ist groß, wenn seine Linie zur Antwort stark und seine Kurve dort steil ist. Lernrate: ${plain(r)}.`],
     same: ['Fast nichts geändert.', 'Diesen Punkt kannte sie schon gut. Noch einer?'],
     guess: (c, s) => [`Sie tippt auf ${c}, zu ${s} % sicher.`, 'Jetzt zeigen wir ihr die richtige Antwort.'],
-    veryWrong: c => ['Weit daneben.', `Der Punkt ist ${c}. Die pinken Punkte tragen den Fehler zurück: je größer, desto mehr muss sich eine Verbindung ändern.`],
-    wrong: c => ['Knapp daneben.', `Der Punkt ist ${c}. Die pinken Punkte tragen den Fehler zurück: je größer, desto mehr muss sich eine Verbindung ändern.`],
-    unsure: c => ['Richtig, aber unsicher.', `Der Punkt ist ${c}. Die pinken Punkte tragen den Fehler zurück: je größer, desto mehr muss sich eine Verbindung ändern.`],
-    ok: c => ['Richtig!', `Der Punkt ist ${c}. Kleiner Fehler, kleine pinke Punkte.`],
-    after: (c, a, b) => ['Jetzt sind die Gewichte geändert.', `Bei diesem Punkt stieg „${c}“ von ${a} % auf ${b} %. Noch einer?`],
+    veryWrong: (c, e) => ['Weit daneben.', `Der Punkt ist ${c}. Die Maschine liegt um ${gapText(e)} daneben: Das ist der Fehler, der pinke Balken an der letzten Kurve.`],
+    wrong: (c, e) => ['Knapp daneben.', `Der Punkt ist ${c}. Die Maschine liegt um ${gapText(e)} daneben: Das ist der Fehler, der pinke Balken an der letzten Kurve.`],
+    unsure: (c, e) => ['Richtig, aber unsicher.', `Der Punkt ist ${c}. Die Maschine liegt um ${gapText(e)} daneben: Das ist der Fehler, der pinke Balken an der letzten Kurve.`],
+    ok: (c, e) => ['Richtig!', `Der Punkt ist ${c}. Die Maschine liegt um ${gapText(e)} daneben: Das ist der Fehler, der pinke Balken an der letzten Kurve.`],
+    after: (c, a, b) => ['Jetzt sind die Gewichte geändert.', `Jedes um seinen pinken Betrag. Bei diesem Punkt stieg „${c}“ von ${a} % auf ${b} %. Noch einer?`],
     training: (r, n) => [`${r} von ${n} Punkten richtig`, 'Tippen, vergleichen, anpassen. Immer wieder, mit allen Punkten.'],
     paused: (r, n) => [`Pause: ${r} von ${n} Punkten richtig`, 'Mit „Trainieren“ geht es weiter.'],
     done: (r, n) => [`Gelernt! ${r} von ${n} Punkten richtig.`, 'Niemand hat ihr die Regel verraten. Sie hat nur ihre Fehler korrigiert.'],
@@ -315,10 +321,15 @@ let task = 'island', dots, p, shown, memory, history, message = ['hello'], mood 
 let bent = true, training = false, rounds = 0, goodFor = 0, credit = 0, run = 0, busy = false;
 let focus = null;      // the dot being looked at in "One step"
 let flow = null;       // {dir: 1 | -1, k: 0..1, size: [...]} pulses on the connections
+let delta = null;      // {change, layers: which are shown, example}: planned, then applied changes
 let reached = 0;       // 1: the middle neurons have received their inputs
 let answer = null;     // guess shown at the output
 
 // ---------- text ----------
+// Changes need two decimals; errors are shown in percent.
+const precise = v => Math.abs(v) < 0.005 ? '0' : (v < 0 ? '−' : '+') + Math.abs(v).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const plain = v => v.toLocaleString(lang, { maximumFractionDigits: 2 }).replace('-', '−');
+const gapText = v => { const n = Math.round(v * 100); return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}%`; };
 // Signed number with one decimal, in the notation of the chosen language.
 const signed = v => Math.abs(v) < 0.05 ? '0' : (v < 0 ? '−' : '+') + Math.abs(v).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const colour = t => TEXT[lang][t ? 'blue' : 'orange'];
@@ -351,7 +362,7 @@ function renderUI() {
 
 // ---------- actions ----------
 const record = () => history.push(Core.miss(p, dots));
-function stop() { run++; training = busy = false; reached = 0; focus = flow = answer = null; const f = go; go = null; f?.(false); }
+function stop() { run++; training = busy = false; reached = 0; focus = flow = answer = delta = null; const f = go; go = null; f?.(false); }
 function reset(h = Core.size(p)) {
   stop(); dots = Core.makeDots(task); p = Core.init(h); shown = p.slice(); memory = {}; history = []; rounds = goodFor = 0;
   record(); say('hello'); renderUI();
@@ -408,16 +419,22 @@ async function oneStep() {
   if (!await confirm()) return;
   // 4. compare; the error travels back, first to the middle neurons, then to the inputs
   const [key, m] = off > 0.7 ? ['veryWrong', 'bad'] : off > 0.5 ? ['wrong', 'bad'] : off > 0.2 ? ['unsure', ''] : ['ok', 'good'];
-  say(key, [{ t: d.t }], m); focus = { ...d, reveal: true };
+  say(key, [{ t: d.t }, d.t - g], m); focus = { ...d, reveal: true };
+  if (!await confirm()) return;
   const grad = Core.gradient(p, [d]), s = x => Math.min(1, Math.sqrt(Math.abs(x)) * 1.2);
   const back = [0, 1, 3, 2].flatMap(i => Array.from({ length: h }, (_, j) => s(grad[4 * j + i])));   // order of the wires: two inputs, answer, bias
+  const { next, rate } = Core.learnOne(p, d), change = next.map((v, i) => v - p[i]);
+  const example = Array.from({ length: h }, (_, j) => j).reduce((a, b) => Math.abs(change[4 * b + 3]) > Math.abs(change[4 * a + 3]) ? b : a);
+  say('back');
   if (!await travel(-1, 1, back)) return;
+  delta = { change, layers: 1, example }; say('amount', [d.t - g, Core.hidden(p, example, d.x, d.y), rate, change[4 * example + 3]]);
   if (!await confirm()) return;
-  say('further', [], m);
+  say('further');
   if (!await travel(-1, 0, back)) return;
+  delta = { change, layers: 2, example: -1 }; say('share', [rate]);
   if (!await confirm()) return;
   // 5. only now do the weights change
-  flow = null; p = Core.learnOne(p, d); memory = {}; rounds = goodFor = 0; record();
+  flow = null; p = next; memory = {}; rounds = goodFor = 0; record();
   answer = Core.guess(p, d.x, d.y);
   const pct = v => Math.round((d.t ? v : 1 - v) * 100);
   pct(answer) > pct(g) ? say('after', [{ t: d.t }, pct(g), pct(answer)], m === 'bad' ? '' : m) : say('same', [], 'good');
@@ -483,7 +500,7 @@ function drawNet() {
   const wires = [];
   for (let i = 0; i < 2; i++) for (let j = 0; j < n; j++)
     wires.push([ins[i][0] + ir, ins[i][1], mid(j)[0] - s / 2, mid(j)[1] + land(i), shown[4 * j + i], 0]);
-  for (let j = 0; j < n; j++) wires.push([mid(j)[0] + s / 2 + bs, mid(j)[1], out[0] - o / 2, out[1], shown[4 * j + 3], 1]);
+  for (let j = 0; j < n; j++) wires.push([mid(j)[0] + s / 2 + bs, mid(j)[1], out[0] - o / 2, out[1] + (j - (n - 1) / 2) * Math.min(26, o * 0.85 / n), shown[4 * j + 3], 1]);
   for (let j = 0; j < n; j++) wires.push([biasAt[0] + br, biasAt[1], mid(j)[0] - s / 2, mid(j)[1] + land(2), shown[4 * j + 2], 0]);
   for (const [x1, y1, x2, y2, v] of wires) {
     g.strokeStyle = v >= 0 ? PLUS : MINUS; g.globalAlpha = 0.35 + 0.55 * Math.tanh(Math.abs(v) / 2);
@@ -504,8 +521,8 @@ function drawNet() {
   } else if (flow) {                             // one step: one layer at a time, halting in front of the target
     wires.forEach(([x1, y1, x2, y2, v, layer], i) => {
       if (layer !== flow.layer) return;
-      const numbers = small ? 38 : 66, free = small ? 14 : 24;      // room for the weight numbers beside the middle neurons
-      const start = flow.dir > 0 ? x1 : x2, end = flow.dir > 0 ? x2 - (layer ? free : numbers) : x1 + (layer ? numbers : free);
+      const numbers = small ? 38 : 66, free = small ? 14 : 24;      // room for the weight numbers at the inputs
+      const start = flow.dir > 0 ? x1 : x2, end = flow.dir > 0 ? x2 - numbers : x1 + free;
       const x = start + (end - start) * flow.k, y = y1 + (y2 - y1) * (x - x1) / (x2 - x1), j = i % n;
       const input = i >= 3 * n ? 1 : i >= 2 * n ? Core.hidden(shown, j, focus.x, focus.y) : i >= n ? focus.y : focus.x, product = v * input;
       if (flow.dir > 0) pulse(x, y, Math.min(1.2, Math.sqrt(Math.abs(product) / 5)), product > 0 ? PLUS : MINUS);
@@ -516,15 +533,22 @@ function drawNet() {
     g.save(); g.beginPath(); g.roundRect(x - z / 2, y - z / 2, z, z, z * 0.18); g.clip(); field(g, res, x - z / 2, y - z / 2, z, f); g.restore();
     g.lineWidth = 2.5; g.strokeStyle = INK; g.beginPath(); g.roundRect(x - z / 2, y - z / 2, z, z, z * 0.18); g.stroke();
   };
-  // the weights as numbers, next to the middle neuron they belong to
+  // the weights as numbers, at the input of the neuron they belong to
   const digits = Math.min(small ? 12 : 15, Math.floor(gap));
   g.font = `700 ${digits}px system-ui, sans-serif`; g.textBaseline = 'middle';
-  for (const [x1, y1, x2, y2, v, layer] of wires) {
+  wires.forEach(([x1, y1, x2, y2, v, layer], w) => {
     const t = signed(v), tw = g.measureText(t).width + 6, th = digits + 1, away = tw / 2 + (small ? 3 : 10);
-    const x = layer ? x1 + away : x2 - away, y = layer ? y1 + (y2 - y1) * (x - x1) / (x2 - x1) : y2;   // incoming: fixed heights, so they never overlap
+    const x = x2 - away, y = layer ? y1 + (y2 - y1) * (x - x1) / (x2 - x1) : y2;   // incoming: fixed heights, so they never overlap
     g.fillStyle = '#ffffffe8'; g.beginPath(); g.roundRect(x - tw / 2, y - th / 2, tw, th, 5); g.fill();
     g.fillStyle = Math.abs(v) < 0.05 ? '#5f6b79' : v > 0 ? '#1a57a3' : '#a33c0c'; g.fillText(t, x, y + 1);
-  }
+    if (!delta || (layer === 0 && delta.layers < 2)) return;
+    // the change in pink: beside the weight, or in its place when space is tight
+    const j = w % n, change = precise(delta.change[4 * j + (w >= 3 * n ? 2 : w >= 2 * n ? 3 : w >= n ? 1 : 0)]), cw = g.measureText(change).width + 6;
+    const cx = small ? x : x - (tw + cw) / 2;
+    g.fillStyle = '#fffffff4'; g.beginPath(); g.roundRect(cx - Math.max(cw, small ? tw : 0) / 2, y - th / 2, Math.max(cw, small ? tw : 0), th, 5); g.fill();
+    g.fillStyle = ERROR; g.fillText(change, cx, y + 1);
+    if (layer && j === delta.example) { g.strokeStyle = ERROR; g.lineWidth = 3; const l = small ? cx - cw / 2 : x - tw / 2 - cw; g.beginPath(); g.roundRect(l - 3, y - th / 2 - 4, (small ? cw : tw + cw) + 6, th + 8, 7); g.stroke(); }
+  });
   g.textBaseline = 'alphabetic'; g.font = `600 ${font}px system-ui, sans-serif`;
   // the bias: always on, belongs to no input
   g.beginPath(); g.arc(...biasAt, br, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = INK; g.stroke();
@@ -535,20 +559,26 @@ function drawNet() {
     g.fillStyle = SOFT; g.fillText(i ? T.inY : T.inX, x, y + ir + font + 3);
   });
   // the activation function: sum from left to right, result from bottom to top
-  const curveBox = (x, y, bw, z, f) => {
+  const curveBox = (x, y, bw, z, f, goal = null) => {
     const bh = Math.min(bw * 1.15, s), t = y - bh / 2, X = v => x + 4 + (v + 3) / 6 * (bw - 8), Y = v => t + bh - 5 - v * (bh - 10);
     g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.roundRect(x - 4, t, bw + 4, bh, 6); g.fill(); g.stroke();
     g.lineWidth = small ? 2 : 3; g.beginPath(); for (let v = -3; v <= 3.01; v += 0.25) v === -3 ? g.moveTo(X(v), Y(f(v))) : g.lineTo(X(v), Y(f(v))); g.stroke();
+    if (z !== null && goal !== null) { const c = X(Math.max(-3, Math.min(3, z))); g.strokeStyle = ERROR; g.lineWidth = small ? 4 : 6; g.beginPath(); g.moveTo(c, Y(f(Math.max(-3, Math.min(3, z))))); g.lineTo(c, Y(goal)); g.stroke(); g.strokeStyle = INK; }
     if (z !== null) { const c = Math.max(-3, Math.min(3, z)); g.beginPath(); g.arc(X(c), Y(f(c)), small ? 4 : 6, 0, 7); g.fillStyle = c > 0 ? PLUS : MINUS; g.fill(); g.lineWidth = 1.5; g.stroke(); }
   };
   const arrived = focus && reached > 0, atOut = answer !== null;
   for (let j = 0; j < n; j++) curveBox(mid(j)[0] + s / 2, mid(j)[1], bs, arrived ? Core.sum(shown, j, focus.x, focus.y) : null, v => bent ? (Math.tanh(v) + 1) / 2 : (v + 3) / 6);
-  curveBox(out[0] + o / 2, out[1], bo, atOut ? Math.log(answer / (1 - answer)) / 1.6 : null, v => 1 / (1 + Math.exp(-v * 1.6)));
+  curveBox(out[0] + o / 2, out[1], bo, atOut ? Math.log(answer / (1 - answer)) / 1.6 : null, v => 1 / (1 + Math.exp(-v * 1.6)), focus?.reveal ? focus.t : null);
   for (let j = 0; j < n; j++) box(...mid(j), s, (x, y) => signal(Core.hidden(shown, j, x, y)), 14);
   box(...out, o, (x, y) => belief(Core.guess(shown, x, y)), 22);
-  g.fillStyle = SOFT; g.fillText(T.out, out[0], out[1] - o / 2 - 9);
+  g.fillStyle = SOFT; g.textAlign = small ? 'left' : 'center'; g.fillText(T.out, small ? out[0] - o / 2 : out[0], out[1] - o / 2 - 9); g.textAlign = 'center';
   const under = out[1] + o / 2 + font + 5;
-  g.font = `700 ${small ? 13 : 16}px system-ui, sans-serif`; g.fillStyle = INK; g.fillText(`Bias ${signed(shown.at(-1))}`, out[0], under);
+  g.font = `700 ${small ? 13 : 16}px system-ui, sans-serif`; g.fillStyle = INK; {
+    if (small && delta) g.font = '700 10.5px system-ui, sans-serif';
+    const t = `Bias ${signed(shown.at(-1))}`, c = delta ? ` ${precise(delta.change.at(-1))}` : '', a = g.measureText(t).width, b = g.measureText(c).width;
+    const left = small ? out[0] - o / 2 : out[0] - (a + b) / 2;
+    g.textAlign = 'left'; g.fillText(t, left, under); g.fillStyle = ERROR; g.fillText(c, left + a, under); g.textAlign = 'center';
+  }
   if (answer !== null) {
     const blue = answer > 0.5; g.fillStyle = INK; g.font = `700 ${font + 2}px system-ui, sans-serif`;
     g.fillText(`${colour(blue)}`, out[0], under + font + 7);
