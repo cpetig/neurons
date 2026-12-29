@@ -60,6 +60,11 @@ canvas { display: block; width: 100%; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--soft); font-size: 16px; margin-top: 6px; }
 .key i { display: inline-block; width: 34px; margin-right: 7px; vertical-align: middle; border-top: 6px solid #0b8276; }
 .key .minus { border-top: 6px dashed #8a4fc9; }
+.nethead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; margin-bottom: 6px; }
+.nethead h2 { margin: 0; }
+.nethead button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 12px; }
+.nethead svg { width: 30px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.hint { color: var(--soft); font-size: 16px; margin: 8px 0 0; }
 .controls { display: flex; flex-wrap: wrap; gap: 12px 26px; align-items: center; margin-bottom: 12px; }
 .group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .count { font-size: 24px; font-weight: 700; min-width: 1.4em; text-align: center; }
@@ -112,13 +117,21 @@ canvas { display: block; width: 100%; }
 
   <div class="stage">
     <section class="card">
-      <h2 data-t="netTitle"></h2>
+      <div class="nethead">
+        <h2 data-t="netTitle"></h2>
+        <div class="group"><span class="lbl" data-t="act"></span>
+          <div class="seg" role="group">
+            <button data-bent="1"><svg viewBox="0 0 30 20" aria-hidden="true"><path d="M2 18C16 18 14 2 28 2"/></svg><span data-t="curved"></span></button>
+            <button data-bent="0"><svg viewBox="0 0 30 20" aria-hidden="true"><path d="M2 18L28 2"/></svg><span data-t="straight"></span></button>
+          </div></div>
+      </div>
       <canvas id="net" role="img"></canvas>
       <div class="key">
         <span><i></i><b data-t="plus"></b></span>
         <span><i class="minus"></i><b data-t="minus"></b></span>
         <span data-t="thick"></span>
       </div>
+      <p class="hint" data-t="actText"></p>
     </section>
     <div class="right">
       <section class="card">
@@ -169,7 +182,13 @@ const Core = (() => {
     return [...p.slice(0, -1), ...neuron(rnd() * 2 * Math.PI, rnd), p[p.length - 1]];
   }
   const remove = p => [...p.slice(0, -5), p[p.length - 1]];
-  const hidden = (p, j, x, y) => Math.tanh(p[4 * j] * x + p[4 * j + 1] * y + p[4 * j + 2]);
+  // The activation function of the middle neurons. Switched off, the sum passes through unchanged.
+  let bent = true;
+  const useCurve = on => { bent = on; };
+  const curve = z => bent ? Math.tanh(z) : z;
+  const slope = a => bent ? 1 - a * a : 1;
+  const sum = (p, j, x, y) => p[4 * j] * x + p[4 * j + 1] * y + p[4 * j + 2];
+  const hidden = (p, j, x, y) => curve(sum(p, j, x, y));
   function guess(p, x, y) {                  // 0 = surely orange, 1 = surely blue
     let z = p[p.length - 1];
     for (let j = 0; j < size(p); j++) z += p[4 * j + 3] * hidden(p, j, x, y);
@@ -180,7 +199,7 @@ const Core = (() => {
     for (const d of dots) {
       const e = (guess(p, d.x, d.y) - d.t) / dots.length;
       for (let j = 0; j < h; j++) {
-        const a = hidden(p, j, d.x, d.y), back = e * p[4 * j + 3] * (1 - a * a);
+        const a = hidden(p, j, d.x, d.y), back = e * p[4 * j + 3] * slope(a);
         g[4 * j] += back * d.x; g[4 * j + 1] += back * d.y; g[4 * j + 2] += back; g[4 * j + 3] += e * a;
       }
       g[p.length - 1] += e;
@@ -208,7 +227,7 @@ const Core = (() => {
     }
     return p;
   }
-  return { TASKS, makeDots, init, size, add, remove, hidden, guess, gradient, miss, right, round, learnOne };
+  return { useCurve, curve, sum, TASKS, makeDots, init, size, add, remove, hidden, guess, gradient, miss, right, round, learnOne };
 })();
 </script>
 
@@ -218,7 +237,12 @@ const TEXT = {
     ch1: '1. Neurons look', ch2: '2. Neurons learn', ch3: '3. More neurons',
     title: 'How does a machine learn?', netTitle: 'The machine: small helpers, connected',
     picTitle: 'What it believes: blue or orange?', curveTitle: 'How far off it is, on average',
-    plus: 'passes the colours on', minus: 'swaps the colours', thick: 'Thicker = more influence',
+    plus: 'passes the colours on', minus: 'swaps the colours', thick: 'The numbers are the weights. Thicker = more influence',
+    act: 'Activation function', curved: 'Curve', straight: 'Straight',
+    actText: 'Each neuron adds up what comes in and sends the sum through its curve. The curve makes it tip from orange to blue.',
+    flat: ['The curve is switched off.', 'Now every neuron just passes its sum along. Press “Train”: can it still learn the shape?'],
+    bent: ['The curve is back.', 'Each neuron can tip from orange to blue again. Press “Train”.'],
+    stuckFlat: (r, n) => [`Stuck: only ${r} of ${n} dots right.`, 'Without the curve it can only draw one straight border, no matter how many neurons it has. Switch the curve back on.'],
     step: 'One step', train: 'Train', pause: 'Pause', reset: 'Reset', neurons: 'Neurons', task: 'Task',
     border: 'Two sides', island: 'Island', corners: 'Four corners',
     inX: 'left / right', inY: 'up / down', out: 'answer', less: 'Remove a neuron', more: 'Add a neuron',
@@ -243,7 +267,12 @@ const TEXT = {
     ch1: '1. Neuronen schauen', ch2: '2. Neuronen lernen', ch3: '3. Mehr Neuronen',
     title: 'Wie lernt eine Maschine?', netTitle: 'Die Maschine: kleine Helfer, verbunden',
     picTitle: 'Was sie glaubt: blau oder orange?', curveTitle: 'Wie weit sie im Schnitt danebenliegt',
-    plus: 'gibt die Farben weiter', minus: 'vertauscht die Farben', thick: 'Dicker = mehr Einfluss',
+    plus: 'gibt die Farben weiter', minus: 'vertauscht die Farben', thick: 'Die Zahlen sind die Gewichte. Dicker = mehr Einfluss',
+    act: 'Aktivierungsfunktion', curved: 'Kurve', straight: 'Gerade',
+    actText: 'Jedes Neuron zählt zusammen, was ankommt, und schickt die Summe durch seine Kurve. Die Kurve lässt es von Orange nach Blau kippen.',
+    flat: ['Die Kurve ist ausgeschaltet.', 'Jedes Neuron reicht seine Summe jetzt nur weiter. Drücken Sie „Trainieren“: Lernt sie die Form trotzdem?'],
+    bent: ['Die Kurve ist wieder da.', 'Jedes Neuron kann wieder von Orange nach Blau kippen. Drücken Sie „Trainieren“.'],
+    stuckFlat: (r, n) => [`Sie kommt nicht weiter: nur ${r} von ${n} richtig.`, 'Ohne die Kurve kann sie nur eine gerade Grenze ziehen, egal wie viele Neuronen sie hat. Schalten Sie die Kurve wieder ein.'],
     step: 'Ein Schritt', train: 'Trainieren', pause: 'Pause', reset: 'Neustart', neurons: 'Neuronen', task: 'Aufgabe',
     border: 'Zwei Seiten', island: 'Insel', corners: 'Vier Ecken',
     inX: 'links / rechts', inY: 'oben / unten', out: 'Antwort', less: 'Neuron entfernen', more: 'Neuron hinzufügen',
@@ -274,12 +303,14 @@ let lang = (navigator.language || 'en').startsWith('de') ? 'de' : 'en';
 try { lang = localStorage.getItem('lang') || lang; } catch {}
 if (!TEXT[lang]) lang = 'en';
 let task = 'island', dots, p, shown, memory, history, message = ['hello'], mood = '';
-let training = false, rounds = 0, goodFor = 0, credit = 0, run = 0, busy = false;
+let bent = true, training = false, rounds = 0, goodFor = 0, credit = 0, run = 0, busy = false;
 let focus = null;      // the dot being looked at in "One step"
 let flow = null;       // {dir: 1 | -1, k: 0..1, size: [...]} pulses on the connections
 let answer = null;     // guess shown at the output
 
 // ---------- text ----------
+// Signed number with one decimal, in the notation of the chosen language.
+const signed = v => Math.abs(v) < 0.05 ? '0' : (v < 0 ? '−' : '+') + Math.abs(v).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const colour = t => TEXT[lang][t ? 'blue' : 'orange'];
 function say(key, args = [], m = '') { message = [key, ...args]; mood = m; renderText(); }
 function renderText() {
@@ -297,6 +328,7 @@ function renderUI() {
   document.querySelectorAll('[data-task]').forEach(e => {
     e.textContent = T[e.dataset.task]; e.setAttribute('aria-pressed', e.dataset.task === task);
   });
+  document.querySelectorAll('[data-bent]').forEach(e => e.setAttribute('aria-pressed', !!+e.dataset.bent === bent));
   $('train').textContent = training ? T.pause : T.train;
   $('step').disabled = busy || training;
   $('count').textContent = h; $('less').disabled = h <= 1; $('more').disabled = h >= MAX;
@@ -318,6 +350,10 @@ function resize(more) {
   shown = more ? [...shown.slice(0, -1), 0, 0, 0, 0, shown.at(-1)] : Core.remove(shown);
   memory = {}; rounds = goodFor = 0; record();
   say(more ? 'added' : 'removed', [Core.size(p)]); renderUI();
+}
+function setCurve(on) {
+  if (on === bent) return;
+  stop(); bent = on; Core.useCurve(on); memory = {}; rounds = goodFor = 0; record(); say(on ? 'bent' : 'flat'); renderUI();
 }
 function animate(ms, fn, id) {
   if (calm) ms = Math.min(ms, 60);
@@ -371,7 +407,7 @@ function trainFrame(dt, now) {
     if (goodFor >= 40 || rounds >= LIMIT) {
       const n = dots.length, ok = r >= n * 0.95;
       stop();
-      say(ok ? 'done' : Core.size(p) < NEEDED[task] ? 'stuckFew' : 'stuck', [r, n], ok ? 'good' : 'bad');
+      say(ok ? 'done' : !bent && task !== 'border' ? 'stuckFlat' : Core.size(p) < NEEDED[task] ? 'stuckFew' : 'stuck', [r, n], ok ? 'good' : 'bad');
       renderUI(); return;
     }
   }
@@ -392,7 +428,7 @@ function belief(v) {   // orange - pale grey - blue
   const s = Math.abs(v - 0.5) * 2 * 0.62, c = v > 0.5 ? BLUE : ORANGE;
   return c.map(x => 244 + (x - 244) * s);
 }
-const signal = a => belief((a + 1) / 2);   // inputs and middle neurons run from -1 (orange) to 1 (blue)
+const signal = a => belief((Math.max(-1, Math.min(1, a)) + 1) / 2);   // inputs and middle neurons run from -1 (orange) to 1 (blue)
 const tile = document.createElement('canvas');
 function field(g, n, x, y, s, f) {
   tile.width = tile.height = n;
@@ -407,15 +443,16 @@ function drawNet() {
   const [g, w, h] = prepare($('net')), n = Core.size(shown), T = TEXT[lang], small = w < 520;
   const font = small ? 14 : 18;
   g.font = `600 ${font}px system-ui, sans-serif`; g.textAlign = 'center';
-  const s = Math.min(small ? 46 : 76, (h - 12) / n - 8), o = small ? 62 : 104;
+  const s = Math.min(small ? 40 : 76, (h - 12) / n - 8), o = small ? 52 : 104;
   const edge = Math.max(small ? 25 : 40, g.measureText(T.inX).width, g.measureText(T.inY).width) / 2 + 4;
   const ins = [[edge, h * 0.3], [edge, h * 0.7]], ir = small ? 23 : 38;   // half the tile size
-  const mid = j => [w * 0.52, h / 2 + (j - (n - 1) / 2) * Math.min(s + (small ? 14 : 26), (h - 8) / n)];
-  const out = [w - o / 2 - 6, h / 2];
+  const mid = j => [w * (small ? 0.44 : 0.47), h / 2 + (j - (n - 1) / 2) * Math.min(s + (small ? 14 : 26), (h - 8) / n)];
+  const bo = small ? 26 : 46, out = [w - o / 2 - 6 - bo, h / 2];
+  const bs = s * 0.62, land = i => (i ? 1 : -1) * Math.max(s / 4, 8);     // bs, bo: width of the curve boxes behind the tiles
   const wires = [];
   for (let i = 0; i < 2; i++) for (let j = 0; j < n; j++)
-    wires.push([ins[i][0] + ir, ins[i][1], mid(j)[0] - s / 2, mid(j)[1], shown[4 * j + i], 0]);
-  for (let j = 0; j < n; j++) wires.push([mid(j)[0] + s / 2, mid(j)[1], out[0] - o / 2, out[1], shown[4 * j + 3], 1]);
+    wires.push([ins[i][0] + ir, ins[i][1], mid(j)[0] - s / 2, mid(j)[1] + land(i), shown[4 * j + i], 0]);
+  for (let j = 0; j < n; j++) wires.push([mid(j)[0] + s / 2 + bs, mid(j)[1], out[0] - o / 2, out[1], shown[4 * j + 3], 1]);
   for (const [x1, y1, x2, y2, v] of wires) {
     g.strokeStyle = v >= 0 ? PLUS : MINUS; g.globalAlpha = 0.35 + 0.55 * Math.tanh(Math.abs(v) / 2);
     g.lineWidth = 1 + (small ? 8 : 13) * Math.tanh(Math.abs(v) / 5);
@@ -435,10 +472,29 @@ function drawNet() {
     g.save(); g.beginPath(); g.roundRect(x - z / 2, y - z / 2, z, z, z * 0.18); g.clip(); field(g, res, x - z / 2, y - z / 2, z, f); g.restore();
     g.lineWidth = 2.5; g.strokeStyle = INK; g.beginPath(); g.roundRect(x - z / 2, y - z / 2, z, z, z * 0.18); g.stroke();
   };
+  // the weights as numbers, next to the middle neuron they belong to
+  g.font = `700 ${small ? 12 : 15}px system-ui, sans-serif`; g.textBaseline = 'middle';
+  for (const [x1, y1, x2, y2, v, layer] of wires) {
+    const t = signed(v), tw = g.measureText(t).width + 6, th = small ? 14 : 17, away = tw / 2 + (small ? 3 : 10);
+    const x = layer ? x1 + away : x2 - away, y = layer ? y1 + (y2 - y1) * (x - x1) / (x2 - x1) : y2;   // incoming: fixed heights, so they never overlap
+    g.fillStyle = '#ffffffe8'; g.beginPath(); g.roundRect(x - tw / 2, y - th / 2, tw, th, 5); g.fill();
+    g.fillStyle = v >= 0 ? '#075f56' : '#6a35a5'; g.fillText(t, x, y + 1);
+  }
+  g.textBaseline = 'alphabetic'; g.font = `600 ${font}px system-ui, sans-serif`;
   ins.forEach(([x, y], i) => {
     box(x, y, ir * 2, (px, py) => signal(i ? py : px), 14);
     g.fillStyle = SOFT; g.fillText(i ? T.inY : T.inX, x, y + ir + font + 3);
   });
+  // the activation function: sum from left to right, result from bottom to top
+  const curveBox = (x, y, bw, z, f) => {
+    const bh = Math.min(bw * 1.15, s), t = y - bh / 2, X = v => x + 4 + (v + 3) / 6 * (bw - 8), Y = v => t + bh - 5 - v * (bh - 10);
+    g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.roundRect(x - 4, t, bw + 4, bh, 6); g.fill(); g.stroke();
+    g.lineWidth = small ? 2 : 3; g.beginPath(); for (let v = -3; v <= 3.01; v += 0.25) v === -3 ? g.moveTo(X(v), Y(f(v))) : g.lineTo(X(v), Y(f(v))); g.stroke();
+    if (z !== null) { const c = Math.max(-3, Math.min(3, z)); g.beginPath(); g.arc(X(c), Y(f(c)), small ? 4 : 6, 0, 7); g.fillStyle = '#e0a100'; g.fill(); g.lineWidth = 1.5; g.stroke(); }
+  };
+  const arrived = focus && !(flow && flow.dir > 0 && flow.k < 0.5), atOut = answer !== null;
+  for (let j = 0; j < n; j++) curveBox(mid(j)[0] + s / 2, mid(j)[1], bs, arrived ? Core.sum(shown, j, focus.x, focus.y) : null, v => bent ? (Math.tanh(v) + 1) / 2 : (v + 3) / 6);
+  curveBox(out[0] + o / 2, out[1], bo, atOut ? Math.log(answer / (1 - answer)) / 1.6 : null, v => 1 / (1 + Math.exp(-v * 1.6)));
   for (let j = 0; j < n; j++) box(...mid(j), s, (x, y) => signal(Core.hidden(shown, j, x, y)), 14);
   box(...out, o, (x, y) => belief(Core.guess(shown, x, y)), 22);
   g.fillStyle = SOFT; g.fillText(T.out, out[0], out[1] - o / 2 - 9);
@@ -499,6 +555,7 @@ document.querySelectorAll('[data-task]').forEach(b => b.onclick = () => { task =
 document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => {
   lang = b.dataset.lang; try { localStorage.setItem('lang', lang); } catch {} renderUI();
 });
+document.querySelectorAll('[data-bent]').forEach(b => b.onclick = () => setCurve(!!+b.dataset.bent));
 $('curve').onpointermove = e => { hover = e.offsetX; $('tip').hidden = false; };
 $('curve').onpointerleave = () => { hover = null; $('tip').hidden = true; };
 reset(4);
