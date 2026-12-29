@@ -74,7 +74,8 @@ canvas { display: block; width: 100%; }
   .stage { grid-template-columns: minmax(0, 1fr); }
   #net { height: 300px; }
   #pic { max-width: 300px; }
-  .say { min-height: 8em; }
+  .say { min-height: 8em; position: sticky; top: 0; z-index: 1; box-shadow: 0 2px 10px #1b243022; }
+  #netCard { scroll-margin-top: 210px; }
   .main-actions {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; padding: 10px;
     background: var(--card); border-top: 2px solid var(--line); flex-wrap: nowrap;
@@ -99,7 +100,7 @@ canvas { display: block; width: 100%; }
 
   <div class="controls">
     <div class="group main-actions">
-      <button id="step" data-t="step"></button>
+      <button id="step"></button>
       <button id="train" class="main"></button>
       <button id="reset" data-t="reset"></button>
     </div>
@@ -116,7 +117,7 @@ canvas { display: block; width: 100%; }
   </div>
 
   <div class="stage">
-    <section class="card">
+    <section class="card" id="netCard">
       <div class="nethead">
         <h2 data-t="netTitle"></h2>
         <div class="group"><span class="lbl" data-t="act"></span>
@@ -243,18 +244,22 @@ const TEXT = {
     flat: ['The curve is switched off.', 'Now every neuron just passes its sum along. Press “Train”: can it still learn the shape?'],
     bent: ['The curve is back.', 'Each neuron can tip from orange to blue again. Press “Train”.'],
     stuckFlat: (r, n) => [`Stuck: only ${r} of ${n} dots right.`, 'Without the curve it can only draw one straight border, no matter how many neurons it has. Switch the curve back on.'],
-    step: 'One step', train: 'Train', pause: 'Pause', reset: 'Reset', neurons: 'Neurons', task: 'Task',
+    step: 'One step', next: 'Continue', train: 'Train', pause: 'Pause', reset: 'Reset', neurons: 'Neurons', task: 'Task',
     border: 'Two sides', island: 'Island', corners: 'Four corners',
     inX: 'left / right', inY: 'up / down', out: 'answer', less: 'Remove a neuron', more: 'Add a neuron',
     blue: 'blue', orange: 'orange', steps: 'learning steps', at: (n, e) => `After ${n}: ${e}% off`,
     hello: ['It knows nothing yet.', 'It should learn which places are blue and which are orange. Press “One step” or “Train”.'],
-    look: ['It looks at one dot…', 'Only the position goes in. The colour stays hidden.'],
+    look: ['It looks at one dot…', 'Only its position goes in, multiplied by the weights. The colour stays hidden.'],
+    arrive: ['Not there yet.', 'Each dot is input × weight: blue is plus, orange is minus, bigger counts more. Next they enter the middle neurons.'],
+    middle: ['The middle neurons have responded.', 'Each added up its dots; the dot on its curve shows the result. These results now travel on to the answer.'],
+    further: ['The error travels on.', 'Now to the connections in front. Every connection knows its share, but nothing has changed yet.'],
+    same: ['Hardly anything changed.', 'It already knew this dot well. Next one?'],
     guess: (c, s) => [`Its guess: ${c}, ${s}% sure.`, 'Now we show it the right answer.'],
-    veryWrong: c => [`Wrong by a lot, adjusting.`, `The dot is ${c}. The error travels back: every connection learns its share.`],
-    wrong: c => [`Just missed, adjusting.`, `The dot is ${c}. The error travels back: every connection learns its share.`],
-    unsure: c => [`Right, but unsure. Adjusting a little.`, `The dot is ${c}. The error travels back through the connections.`],
-    ok: c => [`Right! Hardly anything to change.`, `The dot is ${c}. Small error, small correction.`],
-    after: (c, a, b) => ['Adjusted a little.', `For this dot, “${c}” went from ${a}% to ${b}%. Now the next dot…`],
+    veryWrong: c => ['Wrong by a lot.', `The dot is ${c}. The pink dots carry the error back: the bigger, the more a connection must change.`],
+    wrong: c => ['Just missed.', `The dot is ${c}. The pink dots carry the error back: the bigger, the more a connection must change.`],
+    unsure: c => ['Right, but unsure.', `The dot is ${c}. The pink dots carry the error back: the bigger, the more a connection must change.`],
+    ok: c => ['Right!', `The dot is ${c}. Small error, small pink dots.`],
+    after: (c, a, b) => ['Now the weights have changed.', `For this dot, “${c}” went from ${a}% to ${b}%. Next one?`],
     training: (r, n) => [`${r} of ${n} dots right`, 'Guess, compare, adjust. Again and again, with all the dots.'],
     paused: (r, n) => [`Paused: ${r} of ${n} dots right`, 'Press “Train” to carry on.'],
     done: (r, n) => [`Learned! ${r} of ${n} dots right.`, 'Nobody told it the rule. It only corrected its mistakes.'],
@@ -273,18 +278,22 @@ const TEXT = {
     flat: ['Die Kurve ist ausgeschaltet.', 'Jedes Neuron reicht seine Summe jetzt nur weiter. Drücken Sie „Trainieren“: Lernt sie die Form trotzdem?'],
     bent: ['Die Kurve ist wieder da.', 'Jedes Neuron kann wieder von Orange nach Blau kippen. Drücken Sie „Trainieren“.'],
     stuckFlat: (r, n) => [`Sie kommt nicht weiter: nur ${r} von ${n} richtig.`, 'Ohne die Kurve kann sie nur eine gerade Grenze ziehen, egal wie viele Neuronen sie hat. Schalten Sie die Kurve wieder ein.'],
-    step: 'Ein Schritt', train: 'Trainieren', pause: 'Pause', reset: 'Neustart', neurons: 'Neuronen', task: 'Aufgabe',
+    step: 'Ein Schritt', next: 'Weiter', train: 'Trainieren', pause: 'Pause', reset: 'Neustart', neurons: 'Neuronen', task: 'Aufgabe',
     border: 'Zwei Seiten', island: 'Insel', corners: 'Vier Ecken',
     inX: 'links / rechts', inY: 'oben / unten', out: 'Antwort', less: 'Neuron entfernen', more: 'Neuron hinzufügen',
     blue: 'blau', orange: 'orange', steps: 'Lernschritte', at: (n, e) => `Nach ${n}: ${e} % daneben`,
     hello: ['Sie weiß noch nichts.', 'Sie soll lernen, wo es blau ist und wo orange. Drücken Sie „Ein Schritt“ oder „Trainieren“.'],
-    look: ['Sie schaut sich einen Punkt an …', 'Sie erfährt nur, wo er liegt. Die Farbe bleibt geheim.'],
+    look: ['Sie schaut sich einen Punkt an …', 'Nur seine Lage geht hinein, multipliziert mit den Gewichten. Die Farbe bleibt geheim.'],
+    arrive: ['Noch nicht angekommen.', 'Jeder Punkt ist Eingabe × Gewicht: Blau ist plus, Orange ist minus, größer zählt mehr. Gleich erreichen sie die mittleren Neuronen.'],
+    middle: ['Die mittleren Neuronen haben reagiert.', 'Jedes hat seine Punkte zusammengezählt, der Punkt auf der Kurve zeigt das Ergebnis. Die Ergebnisse wandern jetzt weiter zur Antwort.'],
+    further: ['Der Fehler wandert weiter.', 'Jetzt zu den vorderen Verbindungen. Jede Verbindung kennt ihren Anteil, aber noch ist nichts geändert.'],
+    same: ['Fast nichts geändert.', 'Diesen Punkt kannte sie schon gut. Noch einer?'],
     guess: (c, s) => [`Sie tippt auf ${c}, zu ${s} % sicher.`, 'Jetzt zeigen wir ihr die richtige Antwort.'],
-    veryWrong: c => ['Weit daneben, wird angepasst.', `Der Punkt ist ${c}. Der Fehler wandert zurück: Jede Verbindung lernt ihren Teil.`],
-    wrong: c => ['Knapp daneben, wird angepasst.', `Der Punkt ist ${c}. Der Fehler wandert zurück: Jede Verbindung lernt ihren Teil.`],
-    unsure: c => ['Richtig, aber unsicher. Wird leicht angepasst.', `Der Punkt ist ${c}. Der Fehler wandert durch die Verbindungen zurück.`],
-    ok: c => ['Richtig! Kaum etwas zu ändern.', `Der Punkt ist ${c}. Kleiner Fehler, kleine Korrektur.`],
-    after: (c, a, b) => ['Ein wenig angepasst.', `Bei diesem Punkt stieg „${c}“ von ${a} % auf ${b} %. Und jetzt der nächste …`],
+    veryWrong: c => ['Weit daneben.', `Der Punkt ist ${c}. Die pinken Punkte tragen den Fehler zurück: je größer, desto mehr muss sich eine Verbindung ändern.`],
+    wrong: c => ['Knapp daneben.', `Der Punkt ist ${c}. Die pinken Punkte tragen den Fehler zurück: je größer, desto mehr muss sich eine Verbindung ändern.`],
+    unsure: c => ['Richtig, aber unsicher.', `Der Punkt ist ${c}. Die pinken Punkte tragen den Fehler zurück: je größer, desto mehr muss sich eine Verbindung ändern.`],
+    ok: c => ['Richtig!', `Der Punkt ist ${c}. Kleiner Fehler, kleine pinke Punkte.`],
+    after: (c, a, b) => ['Jetzt sind die Gewichte geändert.', `Bei diesem Punkt stieg „${c}“ von ${a} % auf ${b} %. Noch einer?`],
     training: (r, n) => [`${r} von ${n} Punkten richtig`, 'Tippen, vergleichen, anpassen. Immer wieder, mit allen Punkten.'],
     paused: (r, n) => [`Pause: ${r} von ${n} Punkten richtig`, 'Mit „Trainieren“ geht es weiter.'],
     done: (r, n) => [`Gelernt! ${r} von ${n} Punkten richtig.`, 'Niemand hat ihr die Regel verraten. Sie hat nur ihre Fehler korrigiert.'],
@@ -295,7 +304,7 @@ const TEXT = {
   },
 };
 const $ = id => document.getElementById(id);
-const BLUE = [42, 120, 214], ORANGE = [235, 104, 52], PLUS = '#2a78d6', MINUS = '#eb6834', INK = '#1b2430', SOFT = '#556070';
+const BLUE = [42, 120, 214], ORANGE = [235, 104, 52], PLUS = '#2a78d6', MINUS = '#eb6834', INK = '#1b2430', SOFT = '#556070', ERROR = '#b0189a';
 const NEEDED = { border: 1, island: 3, corners: 3 }, MAX = 8, LIMIT = 1500;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -306,6 +315,7 @@ let task = 'island', dots, p, shown, memory, history, message = ['hello'], mood 
 let bent = true, training = false, rounds = 0, goodFor = 0, credit = 0, run = 0, busy = false;
 let focus = null;      // the dot being looked at in "One step"
 let flow = null;       // {dir: 1 | -1, k: 0..1, size: [...]} pulses on the connections
+let reached = 0;       // 1: the middle neurons have received their inputs
 let answer = null;     // guess shown at the output
 
 // ---------- text ----------
@@ -330,7 +340,8 @@ function renderUI() {
   });
   document.querySelectorAll('[data-bent]').forEach(e => e.setAttribute('aria-pressed', !!+e.dataset.bent === bent));
   $('train').textContent = training ? T.pause : T.train;
-  $('step').disabled = busy || training;
+  $('step').disabled = training; $('step').textContent = busy ? T.next : T.step;
+  $('step').classList.toggle('main', busy); $('train').classList.toggle('main', !busy);
   $('count').textContent = h; $('less').disabled = h <= 1; $('more').disabled = h >= MAX;
   $('less').setAttribute('aria-label', T.less); $('more').setAttribute('aria-label', T.more);
   $('net').setAttribute('aria-label', T.netTitle); $('pic').setAttribute('aria-label', T.picTitle);
@@ -340,7 +351,7 @@ function renderUI() {
 
 // ---------- actions ----------
 const record = () => history.push(Core.miss(p, dots));
-function stop() { run++; training = busy = false; focus = flow = answer = null; }
+function stop() { run++; training = busy = false; reached = 0; focus = flow = answer = null; const f = go; go = null; f?.(false); }
 function reset(h = Core.size(p)) {
   stop(); dots = Core.makeDots(task); p = Core.init(h); shown = p.slice(); memory = {}; history = []; rounds = goodFor = 0;
   record(); say('hello'); renderUI();
@@ -355,41 +366,61 @@ function setCurve(on) {
   if (on === bent) return;
   stop(); bent = on; Core.useCurve(on); memory = {}; rounds = goodFor = 0; record(); say(on ? 'bent' : 'flat'); renderUI();
 }
+// "One step" waits at every stop: nothing takes effect before the button is pressed again.
+let go = null, hurry = false;
+const confirm = () => new Promise(ok => go = ok);
+const ease = k => k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
+function pressStep(start) {
+  if (go) { const f = go; go = null; f(true); }
+  else if (busy) hurry = true;             // still moving: jump to the stop
+  else start();
+}
 function animate(ms, fn, id) {
   if (calm) ms = Math.min(ms, 60);
   return new Promise(ok => {
-    const t0 = performance.now();
+    const t0 = performance.now(); hurry = false;
     (function tick() {
       if (id !== run) return ok(false);
-      const k = Math.min(1, (performance.now() - t0) / ms);
-      fn?.(k);
+      const k = Math.min(1, hurry ? 1 : (performance.now() - t0) / ms);
+      fn?.(ease(k));
       k < 1 ? requestAnimationFrame(tick) : ok(true);
     })();
   });
 }
-const pause = (ms, id) => new Promise(ok => setTimeout(() => ok(id === run), ms));
 async function oneStep() {
-  stop(); const id = run; busy = true; renderUI();
-  const d = dots[Math.floor(Math.random() * dots.length)];
-  focus = d; say('look');
-  if (!await pause(700, id)) return;
-  const h = Core.size(p), all = f => Array.from({ length: h }, (_, j) => f(j));
-  const forward = [...all(() => 0.6), ...all(() => 0.6), ...all(j => Math.min(1, Math.abs(Core.hidden(p, j, d.x, d.y)))), ...all(() => 0.6)];   // order of the wires: two inputs, answer, bias
-  if (!await animate(1100, k => flow = { dir: 1, k, size: forward }, id)) return;
+  stop(); const id = run; busy = true;
+  const d = dots[Math.floor(Math.random() * dots.length)], h = Core.size(p);
+  const travel = (dir, layer, size) => animate(2600, k => flow = { dir, layer, k, size }, id);
+  focus = d; say('look'); renderUI();
+  if (innerWidth <= 820) $('netCard').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  // 1. position (times weights) travels and stops in front of the middle neurons
+  if (!await travel(1, 0)) return;
+  say('arrive');
+  if (!await confirm()) return;
+  // 2. the middle neurons respond; their results stop in front of the answer
+  reached = 1; say('middle');
+  if (!await travel(1, 1)) return;
+  if (!await confirm()) return;
+  // 3. the answer
   flow = null;
   const g = Core.guess(p, d.x, d.y), off = Math.abs(g - d.t);
   answer = g; say('guess', [{ t: +(g > 0.5) }, Math.round(Math.max(g, 1 - g) * 100)]);
-  if (!await pause(1500, id)) return;
+  if (!await confirm()) return;
+  // 4. compare; the error travels back, first to the middle neurons, then to the inputs
   const [key, m] = off > 0.7 ? ['veryWrong', 'bad'] : off > 0.5 ? ['wrong', 'bad'] : off > 0.2 ? ['unsure', ''] : ['ok', 'good'];
   say(key, [{ t: d.t }], m); focus = { ...d, reveal: true };
   const grad = Core.gradient(p, [d]), s = x => Math.min(1, Math.sqrt(Math.abs(x)) * 1.2);
-  const back = [...all(j => s(grad[4 * j])), ...all(j => s(grad[4 * j + 1])), ...all(j => s(grad[4 * j + 3])), ...all(j => s(grad[4 * j + 2]))];
-  if (!await animate(1500, k => flow = { dir: -1, k, size: back }, id)) return;
+  const back = [0, 1, 3, 2].flatMap(i => Array.from({ length: h }, (_, j) => s(grad[4 * j + i])));   // order of the wires: two inputs, answer, bias
+  if (!await travel(-1, 1, back)) return;
+  if (!await confirm()) return;
+  say('further', [], m);
+  if (!await travel(-1, 0, back)) return;
+  if (!await confirm()) return;
+  // 5. only now do the weights change
   flow = null; p = Core.learnOne(p, d); memory = {}; rounds = goodFor = 0; record();
-  if (!await pause(900, id)) return;
   answer = Core.guess(p, d.x, d.y);
   const pct = v => Math.round((d.t ? v : 1 - v) * 100);
-  if (pct(answer) > pct(g)) say('after', [{ t: d.t }, pct(g), pct(answer)], m === 'bad' ? '' : m);
+  pct(answer) > pct(g) ? say('after', [{ t: d.t }, pct(g), pct(answer)], m === 'bad' ? '' : m) : say('same', [], 'good');
   busy = false; renderUI();
 }
 function toggleTrain() {
@@ -461,12 +492,24 @@ function drawNet() {
     g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
   }
   g.globalAlpha = 1; g.setLineDash([]);
-  if (flow) {
+  const pulse = (x, y, size, ink) => {
+    g.beginPath(); g.arc(x, y, 3 + (small ? 6 : 9) * size, 0, 7); g.fillStyle = ink; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+  };
+  if (flow && flow.layer === undefined) {        // training: dots run through without stopping
     const pos = flow.dir > 0 ? flow.k * 2 : 2 - flow.k * 2;
     wires.forEach(([x1, y1, x2, y2, , layer], i) => {
       const k = pos - layer; if (k < 0 || k > 1) return;
-      g.beginPath(); g.arc(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, 3 + 9 * flow.size[i], 0, 7);
-      g.fillStyle = flow.dir > 0 ? INK : '#b0189a'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+      pulse(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, flow.size[i], flow.dir > 0 ? INK : ERROR);
+    });
+  } else if (flow) {                             // one step: one layer at a time, halting in front of the target
+    wires.forEach(([x1, y1, x2, y2, v, layer], i) => {
+      if (layer !== flow.layer) return;
+      const numbers = small ? 38 : 66, free = small ? 14 : 24;      // room for the weight numbers beside the middle neurons
+      const start = flow.dir > 0 ? x1 : x2, end = flow.dir > 0 ? x2 - (layer ? free : numbers) : x1 + (layer ? numbers : free);
+      const x = start + (end - start) * flow.k, y = y1 + (y2 - y1) * (x - x1) / (x2 - x1), j = i % n;
+      const input = i >= 3 * n ? 1 : i >= 2 * n ? Core.hidden(shown, j, focus.x, focus.y) : i >= n ? focus.y : focus.x, product = v * input;
+      if (flow.dir > 0) pulse(x, y, Math.min(1.2, Math.sqrt(Math.abs(product) / 5)), product > 0 ? PLUS : MINUS);
+      else pulse(x, y, flow.size[i], ERROR);
     });
   }
   const box = (x, y, z, f, res) => {
@@ -498,7 +541,7 @@ function drawNet() {
     g.lineWidth = small ? 2 : 3; g.beginPath(); for (let v = -3; v <= 3.01; v += 0.25) v === -3 ? g.moveTo(X(v), Y(f(v))) : g.lineTo(X(v), Y(f(v))); g.stroke();
     if (z !== null) { const c = Math.max(-3, Math.min(3, z)); g.beginPath(); g.arc(X(c), Y(f(c)), small ? 4 : 6, 0, 7); g.fillStyle = c > 0 ? PLUS : MINUS; g.fill(); g.lineWidth = 1.5; g.stroke(); }
   };
-  const arrived = focus && !(flow && flow.dir > 0 && flow.k < 0.5), atOut = answer !== null;
+  const arrived = focus && reached > 0, atOut = answer !== null;
   for (let j = 0; j < n; j++) curveBox(mid(j)[0] + s / 2, mid(j)[1], bs, arrived ? Core.sum(shown, j, focus.x, focus.y) : null, v => bent ? (Math.tanh(v) + 1) / 2 : (v + 3) / 6);
   curveBox(out[0] + o / 2, out[1], bo, atOut ? Math.log(answer / (1 - answer)) / 1.6 : null, v => 1 / (1 + Math.exp(-v * 1.6)));
   for (let j = 0; j < n; j++) box(...mid(j), s, (x, y) => signal(Core.hidden(shown, j, x, y)), 14);
@@ -557,7 +600,7 @@ function frame(now) {
 }
 
 // ---------- start ----------
-$('step').onclick = oneStep; $('train').onclick = toggleTrain; $('reset').onclick = () => reset();
+$('step').onclick = () => pressStep(oneStep); $('train').onclick = toggleTrain; $('reset').onclick = () => reset();
 $('less').onclick = () => resize(false); $('more').onclick = () => resize(true);
 document.querySelectorAll('[data-task]').forEach(b => b.onclick = () => { task = b.dataset.task; reset(); });
 document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => {

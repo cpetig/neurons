@@ -79,10 +79,14 @@ canvas { display: block; width: 100%; }
 .curvebox { position: relative; }
 #tip { position: absolute; top: 0; pointer-events: none; background: var(--ink); color: #fff; border-radius: 8px; padding: 3px 9px; font-size: 15px; white-space: nowrap; transform: translateX(-50%); }
 @media (max-width: 820px) {
-  .app { padding: 10px; }
+  .app { padding: 10px 10px 100px; }
+  .actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; margin: 0; padding: 10px; gap: 8px; flex-wrap: nowrap; background: var(--card); border-top: 2px solid var(--line); }
+  .actions button { flex: 1; padding: 6px 4px; font-size: 16px; line-height: 1.2; }
   .stage, .learn { grid-template-columns: minmax(0, 1fr); }
   #image { max-width: 190px; }
   #net { height: 340px; }
+  .say { min-height: 8.5em; position: sticky; top: 0; z-index: 1; box-shadow: 0 2px 10px #1b243022; }
+  #netCard { scroll-margin-top: 200px; }
   .biases { grid-template-columns: minmax(0, 1fr); }
   .icons { grid-template-columns: repeat(8, 1fr); gap: 4px; }
   .icons button { padding: 2px; gap: 2px; }
@@ -104,7 +108,7 @@ canvas { display: block; width: 100%; }
   <div class="say" id="say" aria-live="polite"><strong id="say1"></strong><span id="say2"></span></div>
 
   <div class="row actions" id="actions">
-    <button id="step" data-t="step"></button><button id="train" class="main"></button><button id="reset" data-t="reset"></button>
+    <button id="step"></button><button id="train" class="main"></button><button id="reset" data-t="reset"></button>
   </div>
 
   <div class="stage">
@@ -219,11 +223,11 @@ const TEXT = {
     answers: (a, b) => [`Upper neuron: ${a}. Lower neuron: ${b}.`, 'Change the weights or the bias and watch the dots beside the small pictures.'], yes: 'yes', no: 'no',
     biasName: 'The bias is the starting point.', biasText: 'It counts even when the picture is black. If it is negative, the bright pixels must first outweigh it. The ring under each curve marks the bias, the bar shows how far the pixels push from there.',
     act: 'Activation function', curved: 'Curve', straight: 'Straight',
-    flat: ['Now the answers are lukewarm.', 'The straight line only passes the sum along: hardly any clear yes or no, and the dots turn pale. The curve is what makes a neuron decide.'],
+    flat: ['Now the answers are lukewarm.', 'The straight line only passes the sum along, so the dots turn pale. The curve is what makes a neuron decide.'],
     flatName: 'The activation function is now a straight line.', flatText: 'Every bit of extra brightness adds the same amount. Nothing tips over, and extreme sums even give less than 0% or more than 100%.',
     actName: 'The curve is the activation function.', actText: 'The neuron adds everything up. The curve turns that sum into an answer: far left means no, far right means yes, and in between it tips over.',
     numbers: 'numbers', left: 'Left bright?', bottom: 'Bottom bright?', tl: 'Top-left triangle?', bl: 'Bottom-left triangle?',
-    step: 'One step', train: 'Train', pause: 'Pause', reset: 'Forget everything',
+    step: 'One step', next: 'Continue', train: 'Train', pause: 'Pause', reset: 'Forget everything',
     teachTitle: 'Or teach it yourself: this picture is a…', tTL: 'top-left triangle', tBL: 'bottom-left triangle', tNone: 'neither',
     curveTitle: 'How far off it is, on average', steps: 'learning steps', at: (n, e) => `After ${n}: ${e}% off`,
     pixel: ['top left', 'top right', 'bottom left', 'bottom right'],
@@ -234,11 +238,14 @@ const TEXT = {
       both: ['Both neurons respond.', 'Left and bottom are bright. But is it a triangle, or is everything white? These two cannot tell.'],
     },
     hello: ['Now nobody sets the neurons up.', 'Their connections start out random. They should learn to spot two triangles, bias included. Press “One step” or “Train”.'],
-    show: ['Here is an example…', 'The 4 numbers flow through the connections.'],
-    bad: a => ['Wrong by a lot, adjusting.', `Correct answer: ${a}. The error travels back and shifts each connection.`],
-    mid: a => ['Not sure enough, adjusting.', `Correct answer: ${a}. The error travels back and shifts each connection.`],
-    fine: a => ['Right! Hardly anything to change.', `Correct answer: ${a}. Small error, small correction.`],
-    after: (a, b) => ['Adjusted a little.', `For this picture it was ${a}% off, now it is ${b}% off. Next one?`],
+    show: ['Here is an example…', 'Each input travels along its line and is multiplied on the way.'],
+    arrive: ['Multiplied, but not there yet.', 'The dots are the results: blue speaks for it, orange against it, bigger counts more. Next they enter the neurons.'],
+    answered: 'Each neuron has added up its dots and its bias, and the curve made an answer of it. Is it right?',
+    same: ['Hardly anything changed.', 'It already knew this picture well. Next one?'],
+    bad: a => ['Wrong by a lot.', `Correct answer: ${a}. The pink dots carry the error back to the multipliers. Nothing has changed yet.`],
+    mid: a => ['Not sure enough.', `Correct answer: ${a}. The pink dots carry the error back to the multipliers. Nothing has changed yet.`],
+    fine: a => ['Right!', `Correct answer: ${a}. Small error, small pink dots. Nothing has changed yet.`],
+    after: (a, b) => ['Now the multipliers have changed.', `For this picture it was ${a}% off, now it is ${b}% off. Next one?`],
     training: (r, n) => [`${r} of ${n} pictures right`, 'Guess, compare, adjust. Again and again.'],
     paused: (r, n) => [`Paused: ${r} of ${n} pictures right`, 'Press “Train” to carry on.'],
     done: (r, n) => [`Learned! ${r} of ${n} pictures right.`, 'Look at the multipliers: plus for the triangle’s bright pixels, minus for the dark one. Now test your own picture.'],
@@ -261,11 +268,11 @@ const TEXT = {
     answers: (a, b) => [`Oberes Neuron: ${a}. Unteres Neuron: ${b}.`, 'Ändern Sie Gewichte oder Bias und beobachten Sie die Punkte neben den kleinen Bildern.'], yes: 'ja', no: 'nein',
     biasName: 'Der Bias ist der Startpunkt.', biasText: 'Er zählt auch dann, wenn das Bild schwarz ist. Ist er negativ, müssen die hellen Felder ihn erst überwinden. Der Ring unter jeder Kurve zeigt den Bias, der Balken, wie weit die Felder von dort aus schieben.',
     act: 'Aktivierungsfunktion', curved: 'Kurve', straight: 'Gerade',
-    flat: ['Jetzt sind die Antworten lauwarm.', 'Die Gerade reicht die Summe nur weiter: kaum ein klares Ja oder Nein, und die Punkte werden blass. Erst die Kurve bringt ein Neuron dazu, sich zu entscheiden.'],
+    flat: ['Jetzt sind die Antworten lauwarm.', 'Die Gerade reicht die Summe nur weiter, die Punkte werden blass. Erst durch die Kurve entscheidet sich ein Neuron.'],
     flatName: 'Die Aktivierungsfunktion ist jetzt eine Gerade.', flatText: 'Jedes bisschen mehr Helligkeit zählt gleich viel. Nichts kippt, und extreme Summen ergeben sogar weniger als 0 % oder mehr als 100 %.',
     actName: 'Die Kurve ist die Aktivierungsfunktion.', actText: 'Das Neuron zählt alles zusammen. Die Kurve macht aus der Summe eine Antwort: ganz links heißt nein, ganz rechts heißt ja, dazwischen kippt es.',
     numbers: 'Zahlen', left: 'Links hell?', bottom: 'Unten hell?', tl: 'Dreieck oben links?', bl: 'Dreieck unten links?',
-    step: 'Ein Schritt', train: 'Trainieren', pause: 'Pause', reset: 'Alles vergessen',
+    step: 'Ein Schritt', next: 'Weiter', train: 'Trainieren', pause: 'Pause', reset: 'Alles vergessen',
     teachTitle: 'Oder selbst unterrichten: Dieses Bild ist …', tTL: 'Dreieck oben links', tBL: 'Dreieck unten links', tNone: 'keins davon',
     curveTitle: 'Wie weit sie im Schnitt danebenliegt', steps: 'Lernschritte', at: (n, e) => `Nach ${n}: ${e} % daneben`,
     pixel: ['oben links', 'oben rechts', 'unten links', 'unten rechts'],
@@ -276,11 +283,14 @@ const TEXT = {
       both: ['Beide Neuronen reagieren.', 'Links und unten ist es hell. Aber ist es ein Dreieck, oder ist alles weiß? Das können die beiden nicht unterscheiden.'],
     },
     hello: ['Jetzt stellt niemand die Neuronen ein.', 'Ihre Verbindungen und der Bias sind anfangs zufällig. Sie sollen zwei Dreiecke erkennen lernen. Drücken Sie „Ein Schritt“ oder „Trainieren“.'],
-    show: ['Hier ist ein Beispiel …', 'Die 4 Zahlen fließen durch die Verbindungen.'],
-    bad: a => ['Weit daneben, wird angepasst.', `Richtig wäre: ${a}. Der Fehler wandert zurück und verschiebt jede Verbindung.`],
-    mid: a => ['Noch zu unsicher, wird angepasst.', `Richtig wäre: ${a}. Der Fehler wandert zurück und verschiebt jede Verbindung.`],
-    fine: a => ['Richtig! Kaum etwas zu ändern.', `Richtige Antwort: ${a}. Kleiner Fehler, kleine Korrektur.`],
-    after: (a, b) => ['Ein wenig angepasst.', `Bei diesem Bild lag sie ${a} % daneben, jetzt ${b} %. Noch eins?`],
+    show: ['Hier ist ein Beispiel …', 'Jede Eingabe wandert ihre Linie entlang und wird unterwegs multipliziert.'],
+    arrive: ['Multipliziert, aber noch nicht angekommen.', 'Die Punkte sind die Ergebnisse: Blau spricht dafür, Orange dagegen, größer zählt mehr. Gleich erreichen sie die Neuronen.'],
+    answered: 'Jedes Neuron hat seine Punkte und den Bias zusammengezählt, die Kurve macht daraus eine Antwort. Stimmt sie?',
+    same: ['Fast nichts geändert.', 'Dieses Bild kannte sie schon gut. Noch eins?'],
+    bad: a => ['Weit daneben.', `Richtig wäre: ${a}. Die pinken Punkte tragen den Fehler zurück zu den Multiplikatoren. Noch ist nichts geändert.`],
+    mid: a => ['Noch zu unsicher.', `Richtig wäre: ${a}. Die pinken Punkte tragen den Fehler zurück zu den Multiplikatoren. Noch ist nichts geändert.`],
+    fine: a => ['Richtig!', `Richtige Antwort: ${a}. Kleiner Fehler, kleine pinke Punkte. Noch ist nichts geändert.`],
+    after: (a, b) => ['Jetzt sind die Multiplikatoren geändert.', `Bei diesem Bild lag sie ${a} % daneben, jetzt ${b} %. Noch eins?`],
     training: (r, n) => [`${r} von ${n} Bildern richtig`, 'Tippen, vergleichen, anpassen. Immer wieder.'],
     paused: (r, n) => [`Pause: ${r} von ${n} Bildern richtig`, 'Mit „Trainieren“ geht es weiter.'],
     done: (r, n) => [`Gelernt! ${r} von ${n} Bildern richtig.`, 'Sehen Sie die Multiplikatoren: Plus für die hellen Felder des Dreiecks, Minus für das dunkle. Testen Sie jetzt ein eigenes Bild.'],
@@ -305,6 +315,7 @@ let history = [Core.miss(learned, set)], message = ['hello'], mood = '', trainin
 const defaults = () => Core.FEATURES.map(w => w.slice());
 let hand = defaults();   // chapter 1: the neurons set by hand
 let sums = [0, 0];     // where each neuron sits on its curve (glides to the true value)
+let pending = false;     // the dots have not reached the neurons yet, so these show nothing
 let flow = null, target = null, hover = null, lastSay = 0, lastImage = 0;
 
 // ---------- text ----------
@@ -333,6 +344,7 @@ function renderText() {
   const T = TEXT[lang], [key, ...args] = message;
   let e = T[key];
   if (key === 'look' || key === 'try') e = e[state()];
+  else if (key === 'answered') e = [T.try[state()][0], e];
   else if (typeof e === 'function') e = e(...args.map(a => typeof a === 'string' ? T[a] : a));
   $('say1').textContent = e[0]; $('say2').textContent = e[1]; $('say').className = 'say ' + mood;
 }
@@ -377,7 +389,8 @@ function renderUI() {
     b.hidden = chapter !== 'look'; b.setAttribute('aria-label', T.weight(T[n ? 'lower' : 'upper'], T.pixel[i], signed(v)));
   });
   $('train').textContent = training ? T.pause : T.train;
-  $('step').disabled = busy || training;
+  $('step').disabled = training; $('step').textContent = busy ? T.next : T.step;
+  $('step').classList.toggle('main', busy); $('train').classList.toggle('main', !busy);
   document.querySelectorAll('#teach button').forEach(b => b.disabled = busy || training);
   $('net').setAttribute('aria-label', T.netTitle);
   $('curve').setAttribute('aria-label', `${T.curveTitle}: ${Math.round(history.at(-1) * 100)}%`);
@@ -385,43 +398,57 @@ function renderUI() {
 }
 
 // ---------- actions ----------
-function stop() { run++; training = busy = false; flow = target = null; }
+function stop() { run++; training = busy = pending = false; flow = target = null; const f = go; go = null; f?.(false); }
 function open(name) {
   stop(); chapter = name; net = name === 'learn' ? learned : hand;
   if (name === 'learn') say('hello'); else { image = [1, 0, 1, 0]; sayLook(); }
   renderUI();
 }
-function setImage(x) { stop(); image = x.slice(); chapter === 'learn' ? say('try') : sayLook(); renderUI(); const id = run; animate(1100, k => flow = { dir: 1, k }, id).then(ok => { if (ok) flow = null; }); }
+function setImage(x) { stop(); image = x.slice(); chapter === 'learn' ? say('try') : sayLook(); renderUI(); const id = run; animate(1800, k => flow = { dir: 1, k }, id).then(ok => { if (ok) flow = null; }); }
 function update(n) { net = learned = n; history.push(Core.miss(net, set)); }
+// "One step" waits at every stop: nothing takes effect before the button is pressed again.
+let go = null, hurry = false;
+const confirm = () => new Promise(ok => go = ok);
+const ease = k => k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
+function pressStep(start) {
+  if (go) { const f = go; go = null; f(true); }
+  else if (busy) hurry = true;             // still moving: jump to the stop
+  else start();
+}
 function animate(ms, fn, id) {
   if (calm) ms = 60;
   return new Promise(ok => {
-    const t0 = performance.now();
+    const t0 = performance.now(); hurry = false;
     (function tick() {
       if (id !== run) return ok(false);
-      const k = Math.min(1, (performance.now() - t0) / ms); fn(k);
+      const k = Math.min(1, hurry ? 1 : (performance.now() - t0) / ms); fn(ease(k));
       k < 1 ? requestAnimationFrame(tick) : ok(true);
     })();
   });
 }
-const pause = (ms, id) => new Promise(ok => setTimeout(() => ok(id === run), ms));
 async function learnFrom(ex) {
-  stop(); const id = run; busy = true; rounds = 0; image = ex.x.slice(); say('show'); renderUI();
+  stop(); const id = run; busy = pending = true; rounds = 0; image = ex.x.slice(); say('show'); renderUI();
   if (innerWidth <= 820) $('netCard').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
-  if (!await animate(1300, k => flow = { dir: 1, k }, id)) return;
-  flow = null;
-  if (!await pause(500, id)) return;
+  // 1. inputs travel, are multiplied, and stop in front of the neurons
+  if (!await animate(3000, k => flow = { dir: 1, k, stop: true }, id)) return;
+  say('arrive');
+  if (!await confirm()) return;
+  // 2. the neurons add up and answer
+  flow = null; pending = false; say('answered');
+  if (!await confirm()) return;
+  // 3. compare; the error travels back and stops in front of the multipliers
   target = ex.t;
   const before = Core.off(net, ex), g = Core.gradient(net, [ex]), good = Core.isRight(net, ex);
   const name = ANSWERS.find(a => a[1].every((v, i) => v === ex.t[i]))[0];
   const worst = Math.max(...Core.guess(net, ex.x).map((v, n) => Math.abs(v - ex.t[n])));
   const [key, m] = worst > 0.65 ? ['bad', 'bad'] : good && worst < 0.25 ? ['fine', 'good'] : ['mid', ''];
   say(key, [name], m);
-  if (!await animate(1700, k => flow = { dir: -1, k, size: g.map(w => w.map(v => Math.sqrt(Math.abs(v)))) }, id)) return;
+  if (!await animate(3000, k => flow = { dir: -1, k, stop: true, size: g.map(w => w.map(v => Math.sqrt(Math.abs(v)))) }, id)) return;
+  if (!await confirm()) return;
+  // 4. only now do the multipliers and the bias change
   flow = null; update(Core.learn(net, [ex], STEP_RATE));
-  if (!await pause(1100, id)) return;
   const a = Math.round(before * 100), b = Math.round(Core.off(net, ex) * 100);
-  if (b < a) say('after', [a, b], key === 'fine' ? 'good' : '');
+  b < a ? say('after', [a, b], key === 'fine' ? 'good' : '') : say('same', [], 'good');
   busy = false; renderUI();
 }
 const score = () => [Core.right(net, set), set.length];
@@ -476,9 +503,11 @@ function drawNet() {
   for (const c of wires) { line(c.x1, c.y1, c.xm, c.ym, c.v); line(c.xm, c.ym, c.x2, c.y2, c.result); }   // the bias has no input, so both parts are equal
   g.globalAlpha = 1; g.setLineDash([]);
   if (flow) for (const c of wires) {
-    const x = c.x1 + (c.x2 - c.x1) * (flow.dir > 0 ? flow.k : 1 - flow.k), y = c.y1 + (c.y2 - c.y1) * (x - c.x1) / (c.x2 - c.x1);
+    // with stop: halt in front of the neuron, or (backwards) in front of the multiplier
+    const end = !flow.stop ? (flow.dir > 0 ? c.x2 : c.x1) : flow.dir > 0 ? c.x2 - (small ? 13 : 24) : Math.min(c.xm + (small ? 25 : 46), c.x2 - 6);
+    const x = flow.dir > 0 ? c.x1 + (end - c.x1) * flow.k : c.x2 + (end - c.x2) * flow.k, y = c.y1 + (c.y2 - c.y1) * (x - c.x1) / (c.x2 - c.x1);
     // forwards: the input travels to the x and leaves it as the result; backwards: the share of the error
-    const after = c.i === 4 || x > c.xm, size = flow.dir < 0 ? flow.size[c.n][c.i] : after ? Math.min(1.3, Math.abs(c.result) / 5) : c.input;
+    const after = c.i === 4 || x > c.xm, size = flow.dir < 0 ? flow.size[c.n][c.i] : after ? Math.min(1.3, Math.sqrt(Math.abs(c.result) / 5)) : c.input;
     if (flow.dir > 0 && size < 0.02) continue;
     g.beginPath(); g.arc(x, y, 2 + (small ? 7 : 11) * size, 0, 7);
     g.fillStyle = flow.dir < 0 ? ERROR : !after ? INK : c.result > 0 ? PLUS : MINUS; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
@@ -511,21 +540,22 @@ function drawNet() {
     // the neuron: what arrives from each pixel (input x weight), laid out like the picture
     g.save(); g.beginPath(); g.roundRect(x, y, box, box, 14); g.clip(); g.fillStyle = '#fff'; g.fillRect(x, y, box, box);
     for (let i = 0; i < 4; i++) {
-      const v = shown[n][i] * image[i], s = Math.tanh(Math.abs(v) / 3), cx = x + (i % 2) * half, cy = y + (i >> 1) * half;
+      const v = pending ? 0 : shown[n][i] * image[i], s = Math.tanh(Math.abs(v) / 3), cx = x + (i % 2) * half, cy = y + (i >> 1) * half;
       g.globalAlpha = s; g.fillStyle = v >= 0 ? PLUS : MINUS; g.fillRect(cx, cy, half, half); g.globalAlpha = 1;
-      g.fillStyle = Math.abs(v) < 0.05 ? '#6b7684' : v > 0 && s > 0.55 ? '#fff' : INK; F(half * 0.36, 700); g.fillText(signed(v), cx + half / 2, cy + half / 2);
+      g.fillStyle = Math.abs(v) < 0.05 ? '#6b7684' : v > 0 && s > 0.55 ? '#fff' : INK; F(half * 0.36, 700); if (!pending) g.fillText(signed(v), cx + half / 2, cy + half / 2);
     }
     g.restore();
-    g.strokeStyle = INK; g.lineWidth = out[n] > 0.5 ? 5 : 2; g.beginPath(); g.roundRect(x, y, box, box, 14); g.stroke();
+    g.strokeStyle = INK; g.lineWidth = !pending && out[n] > 0.5 ? 5 : 2; g.beginPath(); g.roundRect(x, y, box, box, 14); g.stroke();
     const b = shown[n][4]; g.fillStyle = INK; F(small ? 13 : 16, 700);
     g.fillText(`Bias ${signed(b)}`, nx, y + box + (small ? 12 : 13));
     // its output: the sum of everything (left-right) goes through the curve and becomes the answer (up-down)
     const bx = nx + half + (small ? 10 : 24), bw = w - bx - 4, py = y + (small ? 22 : 34), ph = y + box - py;
     const X = z => bx + (Math.max(-14, Math.min(14, z)) + 14) / 28 * bw, Y = v => py + ph - 3 - Math.max(0, Math.min(1, v)) * (ph - 6);
-    g.textAlign = 'left'; F(small ? 19 : 30, 700); g.fillStyle = INK; g.fillText(`${String(Math.round(out[n] * 100)).replace('-', '−')}%`, bx, y + (small ? 9 : 14));
+    g.textAlign = 'left'; F(small ? 19 : 30, 700); g.fillStyle = INK; g.fillText(pending ? '?' : `${String(Math.round(out[n] * 100)).replace('-', '−')}%`, bx, y + (small ? 9 : 14));
     g.fillStyle = '#eef0f4'; g.beginPath(); g.roundRect(bx, py, bw, ph, 6); g.fill();
     const dx = X(sums[n]), dy = Y(out[n]);
-    g.strokeStyle = '#8b95a3'; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(dx, py + ph); g.lineTo(dx, dy); g.lineTo(bx, dy); g.stroke(); g.setLineDash([]);
+    if (pending) g.globalAlpha = 0;
+    g.strokeStyle = '#8b95a3'; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(dx, py + ph); g.lineTo(dx, dy); g.lineTo(bx, dy); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
     g.strokeStyle = INK; g.lineWidth = small ? 2.5 : 3.5; g.beginPath();
     for (let z = -14; z <= 14; z += 0.25) z === -14 ? g.moveTo(X(z), Y(activation(z))) : g.lineTo(X(z), Y(activation(z)));
     g.stroke();
@@ -533,12 +563,14 @@ function drawNet() {
     const sx = X(b), sy = py + ph;
     g.strokeStyle = sums[n] >= b ? PLUS : MINUS; g.lineWidth = small ? 4 : 6; g.beginPath(); g.moveTo(sx, sy); g.lineTo(dx, sy); g.stroke();
     g.beginPath(); g.arc(sx, sy, small ? 4 : 5.5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
-    g.beginPath(); g.arc(dx, dy, small ? 6 : 8, 0, 7); g.fillStyle = out[n] > 0.5 ? PLUS : MINUS; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
+    if (!pending) {
+    g.beginPath(); g.arc(dx, dy, small ? 6 : 8, 0, 7); g.fillStyle = outputColour(out[n]); g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
+    }
     if (target) {
       const ok = (real[n] > 0.5) === !!target[n]; F(small ? 14 : 17, 700); g.fillStyle = ok ? '#0f6b46' : BAD;
       g.fillText(`${ok ? '✓' : '✗'} → ${target[n] * 100}%`, bx, y + box + (small ? 14 : 16));
     } else {
-      F(small ? 13 : 16, 700); g.fillStyle = INK; g.fillText(`${T.sum} ${signed(Core.sum(shown[n], image))}`, bx, y + box + (small ? 14 : 16));
+      F(small ? 13 : 16, 700); g.fillStyle = INK; g.fillText(`${T.sum} ${pending ? '?' : signed(Core.sum(shown[n], image))}`, bx, y + box + (small ? 14 : 16));
     }
     F(font); g.fillStyle = INK; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillText(T[names[n]], w - 3, y - 9);
     g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -566,7 +598,7 @@ function frame(now) {
   const k = 1 - Math.exp(-dt * 7);
   shown = net.map((w, n) => w.map((v, i) => shown[n][i] + (v - shown[n][i]) * k));
   sums = sums.map((z, n) => {
-    const goal = Core.sum(net[n], image);
+    const goal = pending ? net[n][4] : Core.sum(net[n], image);   // starts at the bias
     return z + ((straight() ? goal : Math.max(-14, Math.min(14, goal))) - z) * k;
   });
   drawNet(); renderDots(); if (chapter === 'learn') drawCurve();
@@ -589,7 +621,7 @@ ANSWERS.forEach(([key, t, a]) => { const b = document.createElement('button'); b
 for (const n of [0, 1]) $('bias' + n).oninput = e => editHand(n, 4, +e.target.value);
 document.querySelectorAll('[data-bent]').forEach(b => b.onclick = () => setCurve(!!+b.dataset.bent));
 $('restore').onclick = () => { hand = defaults(); net = hand; bent = true; sayLook(); renderUI(); };
-$('step').onclick = () => learnFrom(set[Math.floor(Math.random() * set.length)]);
+$('step').onclick = () => pressStep(() => learnFrom(set[Math.floor(Math.random() * set.length)]));
 $('train').onclick = toggleTrain;
 $('reset').onclick = () => { stop(); set = Core.examples(); net = learned = Core.init(); history = [Core.miss(net, set)]; say('hello'); renderUI(); };
 document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('lang', lang); } catch {} renderUI(); });
