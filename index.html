@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a machine learns</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #1b2430; --soft: #556070; --line: #d5dae1; --bg: #f3f5f8; --card: #fff; --focus: #2a78d6;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.app { max-width: 1400px; margin: 0 auto; padding: 14px 20px 20px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1 { font-size: clamp(22px, 2.6vw, 36px); line-height: 1.15; margin: 0; }
+h2 { font-size: 18px; margin: 0 0 8px; }
+button {
+  font: inherit; font-weight: 600; color: var(--ink); background: var(--card);
+  border: 2px solid var(--line); border-radius: 12px; padding: 9px 18px; min-height: 48px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--soft); }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed="true"], button.main { background: var(--ink); border-color: var(--ink); color: #fff; }
+.seg { display: flex; }
+.seg button { border-radius: 0; margin-left: -2px; padding: 6px 12px; min-height: 44px; }
+.seg button:first-child { border-radius: 12px 0 0 12px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 12px 12px 0; }
+.chapters { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; }
+.chapters a { color: var(--soft); font-weight: 600; text-decoration: none; padding: 6px 0; border-bottom: 4px solid transparent; }
+.chapters a:hover { border-color: var(--line); }
+.chapters a[aria-current] { color: var(--ink); border-color: var(--ink); }
+.say {
+  margin: 12px 0; padding: 12px 18px; background: var(--card); border-radius: 14px; border-left: 10px solid var(--soft);
+  min-height: 5.6em; display: flex; flex-direction: column; justify-content: center;
+}
+.say.good { border-color: #16875a; } .say.bad { border-color: #c2324a; }
+.say strong { font-size: clamp(22px, 2.3vw, 32px); line-height: 1.2; }
+.say span { font-size: clamp(17px, 1.5vw, 21px); color: var(--soft); }
+.stage { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 14px; }
+.card { background: var(--card); border-radius: 14px; padding: 12px 16px; min-width: 0; }
+#image { display: grid; grid-template-columns: 1fr 1fr; aspect-ratio: 1; max-width: 220px; border: 3px solid var(--ink); border-radius: 10px; overflow: hidden; }
+#image button { border: 0; border-radius: 0; padding: 0; font-size: 22px; }
+#image button:focus-visible { outline-offset: -5px; }
+.hint { color: var(--soft); font-size: 16px; margin: 8px 0 0; }
+.icons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.icons button { padding: 5px; min-width: 48px; display: grid; place-items: center; }
+.mini { display: grid; grid-template-columns: 1fr 1fr; width: 32px; height: 32px; border: 1.5px solid var(--ink); }
+.mini i { background: #111; } .mini i.on { background: #fff; }
+canvas { display: block; width: 100%; }
+#net { height: clamp(320px, 45vh, 480px); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--soft); font-size: 16px; margin-top: 6px; }
+.key i { display: inline-block; width: 34px; margin-right: 7px; vertical-align: middle; border-top: 6px solid #0b8276; }
+.key .minus { border-top: 6px dashed #8a4fc9; }
+.learn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+.actions { margin-bottom: 12px; }
+.teach button { display: flex; align-items: center; gap: 9px; padding: 6px 14px; }
+#curve { height: 130px; }
+.curvebox { position: relative; }
+#tip { position: absolute; top: 0; pointer-events: none; background: var(--ink); color: #fff; border-radius: 8px; padding: 3px 9px; font-size: 15px; white-space: nowrap; transform: translateX(-50%); }
+@media (max-width: 820px) {
+  .app { padding: 10px; }
+  .stage, .learn { grid-template-columns: minmax(0, 1fr); }
+  #image { max-width: 190px; }
+  #net { height: 300px; }
+  .say { min-height: 8.5em; position: sticky; top: 0; z-index: 1; box-shadow: 0 2px 10px #1b243022; }
+  #netCard { scroll-margin-top: 175px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1 data-t="title"></h1>
+    <div class="seg" role="group" aria-label="Sprache / Language">
+      <button data-lang="de" lang="de" aria-label="Deutsch">DE</button>
+      <button data-lang="en" lang="en" aria-label="English">EN</button>
+    </div>
+  </header>
+  <nav class="chapters"><a href="#look" data-t="ch1"></a><a href="#learn" data-t="ch2"></a><a href="dots.html" data-t="ch3"></a></nav>
+  <div class="say" id="say" aria-live="polite"><strong id="say1"></strong><span id="say2"></span></div>
+
+  <div class="row actions" id="actions">
+    <button id="step" data-t="step"></button><button id="train" class="main"></button><button id="reset" data-t="reset"></button>
+  </div>
+
+  <div class="stage">
+    <section class="card">
+      <h2 data-t="imageTitle"></h2>
+      <div id="image"></div>
+      <p class="hint" data-t="tap"></p>
+      <div class="icons" id="presets"></div>
+    </section>
+    <section class="card" id="netCard">
+      <h2 data-t="netTitle"></h2>
+      <canvas id="net" role="img"></canvas>
+      <div class="key"><span><i></i><b data-t="plus"></b></span><span><i class="minus"></i><b data-t="minus"></b></span><span data-t="thick"></span></div>
+    </section>
+  </div>
+
+  <div class="learn" id="learnPanel">
+    <section class="card">
+      <h2 data-t="teachTitle"></h2>
+      <div class="row teach" id="teach"></div>
+    </section>
+    <section class="card">
+      <h2 data-t="curveTitle"></h2>
+      <div class="curvebox"><canvas id="curve" role="img"></canvas><div id="tip" hidden></div></div>
+    </section>
+  </div>
+</div>
+
+<script id="core">
+// The learning itself, without any drawing.
+// An image is 4 brightness values from 0 (black) to 1 (white): [top left, top right, bottom left, bottom right].
+// A neuron is 5 numbers: one weight per pixel, plus an offset.
+const Core = (() => {
+  const TL = [1, 1, 1, 0], BL = [1, 0, 1, 1];
+  const FEATURES = [[5, 0, 5, 0, -7], [0, 0, 5, 5, -7]];      // set by hand: "left", "bottom"
+  const same = (a, b) => a.every((v, i) => v === b[i]);
+  const OTHERS = Array.from({ length: 16 }, (_, n) => [n & 1, n >> 1 & 1, n >> 2 & 1, n >> 3 & 1]).filter(a => !same(a, TL) && !same(a, BL));
+  const grey = (a, rnd) => a.map(v => v ? 1 - rnd() * 0.15 : rnd() * 0.15);
+  // Examples: a third of each triangle, a third anything else. Half are pure black and white, half slightly grey.
+  function examples(rnd = Math.random) {
+    const out = [];
+    for (let i = 0; i < 28; i++) {
+      const pic = a => i < 14 ? a.slice() : grey(a, rnd);
+      out.push({ x: pic(TL), t: [1, 0] }, { x: pic(BL), t: [0, 1] }, { x: pic(OTHERS[i % 14]), t: [0, 0] });
+    }
+    return out;
+  }
+  const init = (rnd = Math.random) => [0, 1].map(() => Array.from({ length: 5 }, () => rnd() * 3 - 1.5));
+  const fire = (w, x) => 1 / (1 + Math.exp(-(w[0] * x[0] + w[1] * x[1] + w[2] * x[2] + w[3] * x[3] + w[4])));
+  const guess = (net, x) => net.map(w => fire(w, x));
+  // Blame per weight = error times the input that came through it.
+  const gradient = (net, ex) => net.map((w, n) => {
+    const g = [0, 0, 0, 0, 0];
+    for (const { x, t } of ex) { const e = (fire(w, x) - t[n]) / ex.length; for (let i = 0; i < 4; i++) g[i] += e * x[i]; g[4] += e; }
+    return g;
+  });
+  const learn = (net, ex, rate) => { const g = gradient(net, ex); return net.map((w, n) => w.map((v, i) => v - rate * g[n][i])); };
+  const off = (net, { x, t }) => guess(net, x).reduce((s, v, n) => s + Math.abs(v - t[n]), 0) / 2;
+  const miss = (net, ex) => ex.reduce((s, e) => s + off(net, e), 0) / ex.length;
+  const isRight = (net, { x, t }) => guess(net, x).every((v, n) => (v > 0.5) === !!t[n]);
+  const right = (net, ex) => ex.filter(e => isRight(net, e)).length;
+  // Finished when every single answer is clear, not just barely on the correct side.
+  const clear = (net, ex) => ex.every(({ x, t }) => guess(net, x).every((v, n) => Math.abs(v - t[n]) < 0.35));
+  return { clear, TL, BL, FEATURES, examples, init, guess, gradient, learn, off, miss, isRight, right };
+})();
+</script>
+
+<script>
+const TEXT = {
+  en: {
+    title: 'How does a machine learn?', ch1: '1. Neurons look', ch2: '2. Neurons learn', ch3: '3. More neurons',
+    imageTitle: 'The picture: 4 pixels', tap: 'Tap a pixel to change its brightness.', netTitle: 'The machine: two neurons',
+    plus: 'speaks for it', minus: 'speaks against it', thick: 'Thicker = counts more',
+    numbers: 'numbers', left: 'Left bright?', bottom: 'Bottom bright?', tl: 'Top-left triangle?', bl: 'Bottom-left triangle?',
+    step: 'One step', train: 'Train', pause: 'Pause', reset: 'Forget everything',
+    teachTitle: 'Or teach it yourself: this picture is a…', tTL: 'top-left triangle', tBL: 'bottom-left triangle', tNone: 'neither',
+    curveTitle: 'How far off it is, on average', steps: 'learning steps', at: (n, e) => `After ${n}: ${e}% off`,
+    pixel: ['top left', 'top right', 'bottom left', 'bottom right'],
+    look: {
+      none: ['Neither neuron responds.', 'To the machine, the picture is just 4 numbers: 0 is black, 100 is white.'],
+      left: ['The “left” neuron responds.', 'It only looks at the two left pixels. We set it up that way by hand.'],
+      bottom: ['The “bottom” neuron responds.', 'It only looks at the two bottom pixels. We set it up that way by hand.'],
+      both: ['Both neurons respond.', 'Left and bottom are bright. But is it a triangle, or is everything white? These two cannot tell.'],
+    },
+    hello: ['Now nobody sets the neurons up.', 'Their connections start out random. They should learn to spot two triangles. Press “One step” or “Train”.'],
+    show: ['Here is an example…', 'The 4 numbers flow through the connections.'],
+    bad: a => ['Wrong by a lot, adjusting.', `Correct answer: ${a}. The error travels back and shifts each connection.`],
+    mid: a => ['Not sure enough, adjusting.', `Correct answer: ${a}. The error travels back and shifts each connection.`],
+    fine: a => ['Right! Hardly anything to change.', `Correct answer: ${a}. Small error, small correction.`],
+    after: (a, b) => ['Adjusted a little.', `For this picture it was ${a}% off, now it is ${b}% off. Next one?`],
+    training: (r, n) => [`${r} of ${n} pictures right`, 'Guess, compare, adjust. Again and again.'],
+    paused: (r, n) => [`Paused: ${r} of ${n} pictures right`, 'Press “Train” to carry on.'],
+    done: (r, n) => [`Learned! ${r} of ${n} pictures right.`, 'Look inside the neurons: the triangles have appeared there. Now test it with your own picture.'],
+    stuck: (r, n) => [`${r} of ${n} pictures right so far.`, 'Press “Train” to carry on.'],
+    try: { none: ['Its answer: neither triangle.', 'Is it wrong? Then tell it the right answer below.'], left: ['Its answer: top-left triangle.', 'Is it wrong? Then tell it the right answer below.'],
+      bottom: ['Its answer: bottom-left triangle.', 'Is it wrong? Then tell it the right answer below.'], both: ['It says: both at once!', 'That cannot be. Tell it the right answer below.'] },
+  },
+  de: {
+    title: 'Wie lernt eine Maschine?', ch1: '1. Neuronen schauen', ch2: '2. Neuronen lernen', ch3: '3. Mehr Neuronen',
+    imageTitle: 'Das Bild: 4 Bildpunkte', tap: 'Tippen Sie auf ein Feld, um die Helligkeit zu ändern.', netTitle: 'Die Maschine: zwei Neuronen',
+    plus: 'spricht dafür', minus: 'spricht dagegen', thick: 'Dicker = zählt mehr',
+    numbers: 'Zahlen', left: 'Links hell?', bottom: 'Unten hell?', tl: 'Dreieck oben links?', bl: 'Dreieck unten links?',
+    step: 'Ein Schritt', train: 'Trainieren', pause: 'Pause', reset: 'Alles vergessen',
+    teachTitle: 'Oder selbst unterrichten: Dieses Bild ist …', tTL: 'Dreieck oben links', tBL: 'Dreieck unten links', tNone: 'keins davon',
+    curveTitle: 'Wie weit sie im Schnitt danebenliegt', steps: 'Lernschritte', at: (n, e) => `Nach ${n}: ${e} % daneben`,
+    pixel: ['oben links', 'oben rechts', 'unten links', 'unten rechts'],
+    look: {
+      none: ['Kein Neuron reagiert.', 'Für die Maschine besteht das Bild nur aus 4 Zahlen: 0 ist schwarz, 100 ist weiß.'],
+      left: ['Das Neuron „links“ reagiert.', 'Es achtet nur auf die beiden linken Felder. Das haben wir von Hand so eingestellt.'],
+      bottom: ['Das Neuron „unten“ reagiert.', 'Es achtet nur auf die beiden unteren Felder. Das haben wir von Hand so eingestellt.'],
+      both: ['Beide Neuronen reagieren.', 'Links und unten ist es hell. Aber ist es ein Dreieck, oder ist alles weiß? Das können die beiden nicht unterscheiden.'],
+    },
+    hello: ['Jetzt stellt niemand die Neuronen ein.', 'Ihre Verbindungen sind anfangs zufällig. Sie sollen zwei Dreiecke erkennen lernen. Drücken Sie „Ein Schritt“ oder „Trainieren“.'],
+    show: ['Hier ist ein Beispiel …', 'Die 4 Zahlen fließen durch die Verbindungen.'],
+    bad: a => ['Weit daneben, wird angepasst.', `Richtig wäre: ${a}. Der Fehler wandert zurück und verschiebt jede Verbindung.`],
+    mid: a => ['Noch zu unsicher, wird angepasst.', `Richtig wäre: ${a}. Der Fehler wandert zurück und verschiebt jede Verbindung.`],
+    fine: a => ['Richtig! Kaum etwas zu ändern.', `Richtige Antwort: ${a}. Kleiner Fehler, kleine Korrektur.`],
+    after: (a, b) => ['Ein wenig angepasst.', `Bei diesem Bild lag sie ${a} % daneben, jetzt ${b} %. Noch eins?`],
+    training: (r, n) => [`${r} von ${n} Bildern richtig`, 'Tippen, vergleichen, anpassen. Immer wieder.'],
+    paused: (r, n) => [`Pause: ${r} von ${n} Bildern richtig`, 'Mit „Trainieren“ geht es weiter.'],
+    done: (r, n) => [`Gelernt! ${r} von ${n} Bildern richtig.`, 'Schauen Sie in die Neuronen: Dort sind die Dreiecke entstanden. Testen Sie sie jetzt mit einem eigenen Bild.'],
+    stuck: (r, n) => [`Bisher ${r} von ${n} Bildern richtig.`, 'Mit „Trainieren“ geht es weiter.'],
+    try: { none: ['Ihre Antwort: keins der beiden Dreiecke.', 'Stimmt das nicht? Dann verraten Sie ihr unten die richtige Antwort.'], left: ['Ihre Antwort: Dreieck oben links.', 'Stimmt das nicht? Dann verraten Sie ihr unten die richtige Antwort.'],
+      bottom: ['Ihre Antwort: Dreieck unten links.', 'Stimmt das nicht? Dann verraten Sie ihr unten die richtige Antwort.'], both: ['Sie sagt: beides zugleich!', 'Das kann nicht sein. Verraten Sie ihr unten die richtige Antwort.'] },
+  },
+};
+const $ = id => document.getElementById(id);
+const PLUS = '#0b8276', MINUS = '#8a4fc9', INK = '#1b2430', SOFT = '#556070', RED = '#c2324a';
+const PRESETS = [[1, 0, 1, 0], [0, 0, 1, 1], Core.TL, Core.BL, [1, 1, 1, 1], [0, 0, 0, 0]];
+const ANSWERS = [['tTL', [1, 0], Core.TL], ['tBL', [0, 1], Core.BL], ['tNone', [0, 0], null]];
+const RATE = 3, STEP_RATE = 0.7, LIMIT = 3000, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let lang = (navigator.language || 'en').startsWith('de') ? 'de' : 'en';
+try { lang = localStorage.getItem('lang') || lang; } catch {}
+if (!TEXT[lang]) lang = 'en';
+let chapter = 'look', image = [1, 0, 1, 0], set = Core.examples(), learned = Core.init(), net = Core.FEATURES, shown = net.map(w => w.slice());
+let history = [Core.miss(learned, set)], message = ['hello'], mood = '', training = false, busy = false, run = 0, credit = 0, rounds = 0;
+let flow = null, target = null, hover = null, lastSay = 0, lastImage = 0;
+
+// ---------- text ----------
+const state = () => { const [a, b] = Core.guess(net, image).map(v => v > 0.5); return a && b ? 'both' : a ? 'left' : b ? 'bottom' : 'none'; };
+function say(key, args = [], m = '') { message = [key, ...args]; mood = m; renderText(); }
+function renderText() {
+  const T = TEXT[lang], [key, ...args] = message;
+  let e = T[key];
+  if (key === 'look' || key === 'try') e = e[state()];
+  else if (typeof e === 'function') e = e(...args.map(a => typeof a === 'string' ? T[a] : a));
+  $('say1').textContent = e[0]; $('say2').textContent = e[1]; $('say').className = 'say ' + mood;
+}
+const mini = a => `<span class="mini">${a.map(v => `<i class="${v ? 'on' : ''}"></i>`).join('')}</span>`;
+function renderImage() {
+  [...$('image').children].forEach((b, i) => {
+    const v = Math.round(image[i] * 100);
+    b.style.background = shade(image[i]); b.style.color = image[i] > 0.5 ? '#111' : '#fff';
+    b.textContent = v; b.setAttribute('aria-label', `${TEXT[lang].pixel[i]}: ${v}`);
+  });
+}
+function renderUI() {
+  const T = TEXT[lang];
+  document.documentElement.lang = lang; document.title = T.title;
+  document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
+  document.querySelectorAll('[data-lang]').forEach(e => e.setAttribute('aria-pressed', e.dataset.lang === lang));
+  document.querySelectorAll('.chapters a').forEach(a => a.getAttribute('href') === '#' + chapter ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  $('learnPanel').hidden = $('actions').hidden = chapter !== 'learn';
+  $('train').textContent = training ? T.pause : T.train;
+  $('step').disabled = busy || training;
+  document.querySelectorAll('#teach button').forEach(b => b.disabled = busy || training);
+  $('net').setAttribute('aria-label', T.netTitle);
+  $('curve').setAttribute('aria-label', `${T.curveTitle}: ${Math.round(history.at(-1) * 100)}%`);
+  renderImage(); renderText();
+}
+
+// ---------- actions ----------
+function stop() { run++; training = busy = false; flow = target = null; }
+function open(name) {
+  stop(); chapter = name; net = name === 'learn' ? learned : Core.FEATURES;
+  if (name === 'learn') say('hello'); else { image = [1, 0, 1, 0]; say('look'); }
+  renderUI();
+}
+function setImage(x) { stop(); image = x.slice(); say(chapter === 'learn' ? 'try' : 'look'); renderUI(); }
+function update(n) { net = learned = n; history.push(Core.miss(net, set)); }
+function animate(ms, fn, id) {
+  if (calm) ms = 60;
+  return new Promise(ok => {
+    const t0 = performance.now();
+    (function tick() {
+      if (id !== run) return ok(false);
+      const k = Math.min(1, (performance.now() - t0) / ms); fn(k);
+      k < 1 ? requestAnimationFrame(tick) : ok(true);
+    })();
+  });
+}
+const pause = (ms, id) => new Promise(ok => setTimeout(() => ok(id === run), ms));
+async function learnFrom(ex) {
+  stop(); const id = run; busy = true; rounds = 0; image = ex.x.slice(); say('show'); renderUI();
+  if (innerWidth <= 820) $('netCard').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  if (!await animate(1300, k => flow = { dir: 1, k, size: [ex.x, ex.x] }, id)) return;
+  flow = null;
+  if (!await pause(500, id)) return;
+  target = ex.t;
+  const before = Core.off(net, ex), g = Core.gradient(net, [ex]), good = Core.isRight(net, ex);
+  const name = ANSWERS.find(a => a[1].every((v, i) => v === ex.t[i]))[0];
+  const worst = Math.max(...Core.guess(net, ex.x).map((v, n) => Math.abs(v - ex.t[n])));
+  const [key, m] = worst > 0.65 ? ['bad', 'bad'] : good && worst < 0.25 ? ['fine', 'good'] : ['mid', ''];
+  say(key, [name], m);
+  if (!await animate(1700, k => flow = { dir: -1, k, size: g.map(w => w.slice(0, 4).map(v => Math.sqrt(Math.abs(v)))) }, id)) return;
+  flow = null; update(Core.learn(net, [ex], STEP_RATE));
+  if (!await pause(1100, id)) return;
+  const a = Math.round(before * 100), b = Math.round(Core.off(net, ex) * 100);
+  if (b < a) say('after', [a, b], key === 'fine' ? 'good' : '');
+  busy = false; renderUI();
+}
+const score = () => [Core.right(net, set), set.length];
+function toggleTrain() {
+  if (training) { stop(); say('paused', score()); }
+  else { stop(); training = true; rounds = 0; say('training', score()); }
+  renderUI();
+}
+function trainFrame(dt, now) {
+  credit = Math.min(credit + dt * Math.min(150, 10 + rounds * 0.4), 12);   // slow at first, so changes can be followed
+  while (credit >= 1) {
+    credit--; rounds++; update(Core.learn(net, set, RATE));
+    const [r, n] = score(), ok = Core.clear(net, set);
+    if (ok || rounds >= LIMIT) { stop(); image = Core.TL.slice(); say(ok ? 'done' : 'stuck', [r, n], ok ? 'good' : ''); renderUI(); return; }
+  }
+  if (now - lastSay > 400) { lastSay = now; say('training', score()); }
+  if (now - lastImage > 500) { lastImage = now; const e = set[Math.floor(Math.random() * set.length)]; image = e.x.slice(); target = e.t; renderImage(); }
+  const c = (now / 1000) % 2, s = Math.min(1, 0.2 + history.at(-1) * 1.6);
+  if (!calm) flow = { dir: c < 1 ? 1 : -1, k: c % 1, size: c < 1 ? [image, image] : [Array(4).fill(s), Array(4).fill(s)] };
+}
+
+// ---------- drawing ----------
+function shade(v) { const c = Math.round(17 + v * 238); return `rgb(${c},${c},${c})`; }
+function prepare(c) {
+  const r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+  const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+function drawNet() {
+  const [g, w, h] = prepare($('net')), T = TEXT[lang], small = w < 560, font = small ? 14 : 19;
+  const F = (s, b = 600) => g.font = `${b} ${s}px system-ui, sans-serif`;
+  const cell = small ? 38 : 58, box = small ? 76 : 116, bar = small ? 74 : 150;
+  const inX = cell / 2 + 4, nx = w - bar - box / 2 - (small ? 14 : 36), top = font + 12;
+  const iy = i => top + cell / 2 + i * (h - top - cell - 4) / 3, ny = n => h * (n ? 0.76 : 0.29);
+  const out = Core.guess(shown, image);
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; F(font); g.fillStyle = SOFT; g.textAlign = 'left'; g.fillText(T.numbers, 2, font); g.textAlign = 'center';
+  const wires = [];
+  for (let n = 0; n < 2; n++) for (let i = 0; i < 4; i++) wires.push([inX + cell / 2, iy(i), nx - box / 2, ny(n) + (i - 1.5) * box / 5, shown[n][i], n, i]);
+  for (const [x1, y1, x2, y2, v] of wires) {
+    g.strokeStyle = v >= 0 ? PLUS : MINUS; g.setLineDash(v >= 0 ? [] : [12, 6]);
+    g.globalAlpha = 0.15 + 0.75 * Math.tanh(Math.abs(v) / 2); g.lineWidth = 1 + (small ? 9 : 14) * Math.tanh(Math.abs(v) / 6);
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  }
+  g.globalAlpha = 1; g.setLineDash([]);
+  if (flow) for (const [x1, y1, x2, y2, , n, i] of wires) {
+    const k = flow.dir > 0 ? flow.k : 1 - flow.k, r = 2 + (small ? 7 : 11) * flow.size[n][i];
+    g.beginPath(); g.arc(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, r, 0, 7);
+    g.fillStyle = flow.dir > 0 ? INK : RED; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+  }
+  g.textBaseline = 'middle';
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = shade(image[i]); g.strokeStyle = INK; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(inX - cell / 2, iy(i) - cell / 2, cell, cell, 8); g.fill(); g.stroke();
+    g.fillStyle = image[i] > 0.5 ? '#111' : '#fff'; F(font, 700); g.fillText(Math.round(image[i] * 100), inX, iy(i) + 1);
+  }
+  const names = chapter === 'learn' ? ['tl', 'bl'] : ['left', 'bottom'];
+  for (let n = 0; n < 2; n++) {
+    const x = nx - box / 2, y = ny(n) - box / 2, half = box / 2;
+    // the neuron: its four weights, laid out like the picture
+    g.save(); g.beginPath(); g.roundRect(x, y, box, box, 14); g.clip(); g.fillStyle = '#fff'; g.fillRect(x, y, box, box);
+    for (let i = 0; i < 4; i++) {
+      const v = shown[n][i], s = Math.tanh(Math.abs(v) / 3), cx = x + (i % 2) * half, cy = y + (i >> 1) * half;
+      g.globalAlpha = s; g.fillStyle = v >= 0 ? PLUS : MINUS; g.fillRect(cx, cy, half, half); g.globalAlpha = 1;
+      if (Math.abs(v) > 0.15) { g.fillStyle = s > 0.55 ? '#fff' : INK; F(half * 0.5, 700); g.fillText(v >= 0 ? '+' : '−', cx + half / 2, cy + half / 2); }
+    }
+    g.restore();
+    g.strokeStyle = INK; g.lineWidth = out[n] > 0.5 ? 5 : 2; g.beginPath(); g.roundRect(x, y, box, box, 14); g.stroke();
+    // its output
+    const bx = nx + half + (small ? 10 : 24), bh = small ? 20 : 30, by = ny(n) - bh / 2, bw = w - bx - 3;
+    g.fillStyle = '#e6e9ee'; g.beginPath(); g.roundRect(bx, by, bw, bh, 6); g.fill();
+    g.save(); g.clip(); g.fillStyle = INK; g.fillRect(bx, by, bw * out[n], bh); g.restore();
+    g.textAlign = 'left'; F(small ? 19 : 30, 700); g.fillStyle = INK; g.fillText(`${Math.round(out[n] * 100)}%`, bx, by - (small ? 14 : 22));
+    if (target) {
+      const ok = (out[n] > 0.5) === !!target[n]; F(small ? 14 : 18, 700); g.fillStyle = ok ? '#0f6b46' : RED;
+      g.fillText(`${ok ? '✓' : '✗'} → ${target[n] * 100}%`, bx, by + bh + (small ? 14 : 20));
+    }
+    F(font); g.fillStyle = INK; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillText(T[names[n]], w - 3, y - 9);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+  }
+}
+function drawCurve() {
+  const [g, w, h] = prepare($('curve')); if (!w) return;
+  const L = 44, B = h - 22, top = 8, R = w - 10, last = history.length - 1, N = Math.max(last, 20);
+  const peak = history.reduce((a, b) => Math.max(a, b), 0.6), X = i => L + i / N * (R - L), Y = v => B - v / peak * (B - top);
+  g.font = '14px system-ui, sans-serif'; g.fillStyle = SOFT; g.lineWidth = 1; g.strokeStyle = '#e3e7ec'; g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (const v of [0, 0.25, 0.5]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(R, Y(v)); g.stroke(); g.fillText(`${v * 100}%`, L - 6, Y(v)); }
+  g.textBaseline = 'alphabetic'; g.fillText(`${last} ${TEXT[lang].steps}`, R, h - 3);
+  g.strokeStyle = INK; g.lineWidth = 2.5; g.lineJoin = 'round'; g.beginPath(); history.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.stroke();
+  const i = hover === null ? last : Math.max(0, Math.min(last, Math.round((hover - L) / (R - L) * N)));
+  if (hover !== null) {
+    g.strokeStyle = '#9aa4b1'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(i), top); g.lineTo(X(i), B); g.stroke();
+    $('tip').textContent = TEXT[lang].at(i, Math.round(history[i] * 100)); $('tip').style.left = `${Math.max(80, Math.min(w - 80, X(i)))}px`;
+  }
+  g.beginPath(); g.arc(X(i), Y(history[i]), 5, 0, 7); g.fillStyle = INK; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+}
+let before = performance.now();
+function frame(now) {
+  const dt = Math.max(0, Math.min(0.1, (now - before) / 1000)); before = now;
+  if (training) trainFrame(dt, now);
+  const k = 1 - Math.exp(-dt * 7);
+  shown = net.map((w, n) => w.map((v, i) => shown[n][i] + (v - shown[n][i]) * k));
+  drawNet(); if (chapter === 'learn') drawCurve();
+  requestAnimationFrame(frame);
+}
+
+// ---------- start ----------
+for (let i = 0; i < 4; i++) {
+  const b = document.createElement('button');
+  b.onclick = () => { const x = image.slice(); x[i] = x[i] < 0.25 ? 0.5 : x[i] < 0.75 ? 1 : 0; setImage(x); };
+  $('image').append(b);
+}
+PRESETS.forEach(a => { const b = document.createElement('button'); b.innerHTML = mini(a); b.setAttribute('aria-label', a.map(v => v * 100).join(', ')); b.onclick = () => setImage(a); $('presets').append(b); });
+ANSWERS.forEach(([key, t, a]) => { const b = document.createElement('button'); b.innerHTML = `${a ? mini(a) : ''}<span data-t="${key}"></span>`; b.onclick = () => learnFrom({ x: image.slice(), t }); $('teach').append(b); });
+$('step').onclick = () => learnFrom(set[Math.floor(Math.random() * set.length)]);
+$('train').onclick = toggleTrain;
+$('reset').onclick = () => { stop(); set = Core.examples(); net = learned = Core.init(); history = [Core.miss(net, set)]; say('hello'); renderUI(); };
+document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('lang', lang); } catch {} renderUI(); });
+$('curve').onpointermove = e => { hover = e.offsetX; $('tip').hidden = false; };
+$('curve').onpointerleave = () => { hover = null; $('tip').hidden = true; };
+const route = () => open(location.hash === '#learn' ? 'learn' : 'look');
+addEventListener('hashchange', route); route();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

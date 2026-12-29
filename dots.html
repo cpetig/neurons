@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a machine learns</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #1b2430; --soft: #556070; --line: #d5dae1; --bg: #f3f5f8; --card: #fff;
+  --blue: #2a78d6; --orange: #eb6834; --accent: #1b2430;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 18px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.app { max-width: 1500px; margin: 0 auto; padding: 14px 20px 20px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1 { font-size: clamp(22px, 2.6vw, 36px); line-height: 1.15; margin: 0; }
+h2 { font-size: 18px; margin: 0 0 6px; }
+button {
+  font: inherit; font-weight: 600; color: var(--ink); background: var(--card);
+  border: 2px solid var(--line); border-radius: 12px; padding: 9px 18px;
+  min-height: 48px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--soft); }
+button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed="true"], button.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+.seg { display: flex; }
+.seg button { border-radius: 0; margin-left: -2px; }
+.seg button:first-child { border-radius: 12px 0 0 12px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 12px 12px 0; }
+.lang button { padding: 6px 12px; min-height: 44px; }
+.chapters { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; }
+.chapters a { color: var(--soft); font-weight: 600; text-decoration: none; padding: 6px 0; border-bottom: 4px solid transparent; }
+.chapters a:hover { border-color: var(--line); }
+.chapters a[aria-current] { color: var(--ink); border-color: var(--ink); }
+.say {
+  margin: 12px 0; padding: 12px 18px; background: var(--card); border-radius: 14px;
+  border-left: 10px solid var(--soft); min-height: 5.4em;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.say.good { border-color: #16875a; } .say.bad { border-color: #c2324a; }
+.say strong { font-size: clamp(22px, 2.3vw, 32px); line-height: 1.2; }
+.say span { font-size: clamp(17px, 1.5vw, 21px); color: var(--soft); }
+.stage { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 14px; }
+.card { background: var(--card); border-radius: 14px; padding: 12px 16px; min-width: 0; }
+canvas { display: block; width: 100%; }
+#net { height: clamp(300px, 46vh, 560px); }
+.right { display: grid; gap: 14px; align-content: start; }
+#pic { aspect-ratio: 1; max-width: min(100%, 38vh); margin: 0 auto; border-radius: 8px; }
+.curvebox { position: relative; }
+#curve { height: 110px; }
+#tip {
+  position: absolute; top: 0; pointer-events: none; background: var(--ink); color: #fff;
+  border-radius: 8px; padding: 3px 9px; font-size: 15px; white-space: nowrap; transform: translateX(-50%);
+}
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--soft); font-size: 16px; margin-top: 6px; }
+.key i { display: inline-block; width: 34px; margin-right: 7px; vertical-align: middle; border-top: 6px solid #0b8276; }
+.key .minus { border-top: 6px dashed #8a4fc9; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 26px; align-items: center; margin-bottom: 12px; }
+.group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.count { font-size: 24px; font-weight: 700; min-width: 1.4em; text-align: center; }
+.lbl { color: var(--soft); }
+@media (max-width: 820px) {
+  .app { padding: 10px 10px 100px; }
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  #net { height: 300px; }
+  #pic { max-width: 300px; }
+  .say { min-height: 8em; }
+  .main-actions {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; padding: 10px;
+    background: var(--card); border-top: 2px solid var(--line); flex-wrap: nowrap;
+  }
+  .main-actions button { flex: 1; padding: 9px 6px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1 data-t="title"></h1>
+    <div class="seg lang" role="group" aria-label="Sprache / Language">
+      <button data-lang="de" lang="de" aria-label="Deutsch">DE</button>
+      <button data-lang="en" lang="en" aria-label="English">EN</button>
+    </div>
+  </header>
+
+  <nav class="chapters"><a href="index.html" data-t="ch1"></a><a href="index.html#learn" data-t="ch2"></a><a href="dots.html" aria-current="page" data-t="ch3"></a></nav>
+
+  <div class="say" id="say" aria-live="polite"><strong id="say1"></strong><span id="say2"></span></div>
+
+  <div class="controls">
+    <div class="group main-actions">
+      <button id="step" data-t="step"></button>
+      <button id="train" class="main"></button>
+      <button id="reset" data-t="reset"></button>
+    </div>
+    <div class="group">
+      <span class="lbl" data-t="neurons"></span>
+      <button id="less">−</button><span class="count" id="count"></span><button id="more">+</button>
+    </div>
+    <div class="group">
+      <span class="lbl" data-t="task"></span>
+      <div class="seg" id="tasks" role="group">
+        <button data-task="border"></button><button data-task="island"></button><button data-task="corners"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <section class="card">
+      <h2 data-t="netTitle"></h2>
+      <canvas id="net" role="img"></canvas>
+      <div class="key">
+        <span><i></i><b data-t="plus"></b></span>
+        <span><i class="minus"></i><b data-t="minus"></b></span>
+        <span data-t="thick"></span>
+      </div>
+    </section>
+    <div class="right">
+      <section class="card">
+        <h2 data-t="picTitle"></h2>
+        <canvas id="pic" role="img"></canvas>
+      </section>
+      <section class="card">
+        <h2 data-t="curveTitle"></h2>
+        <div class="curvebox"><canvas id="curve" role="img"></canvas><div id="tip" hidden></div></div>
+      </section>
+    </div>
+  </div>
+
+</div>
+
+<script id="core">
+// The learning itself. No drawing in here, so it can be tested on its own.
+// Parameters are one flat list: 4 numbers per neuron [from x, from y, offset, to output], then the output offset.
+const Core = (() => {
+  const TASKS = {
+    border: (x, y) => { const d = 0.8 * x + 0.6 * y; return Math.abs(d) < 0.1 ? null : d > 0; },
+    island: (x, y) => { const r = Math.hypot(x, y); return r < 0.45 ? true : r > 0.65 ? false : null; },
+    corners: (x, y) => Math.min(Math.abs(x), Math.abs(y)) < 0.1 ? null : x * y > 0,
+  };
+  function makeDots(task, n = 100, rnd = Math.random) {
+    const dots = [], want = [n / 2, n / 2];
+    while (dots.length < n) {
+      const x = rnd() * 1.9 - 0.95, y = rnd() * 1.9 - 0.95, c = TASKS[task](x, y);
+      if (c === null || !want[+c]) continue;
+      want[+c]--;
+      dots.push({ x, y, t: +c });            // t: 1 = blue, 0 = orange
+    }
+    return dots;
+  }
+  function neuron(angle, rnd) {
+    const s = 1.2 + rnd() * 0.6;
+    return [Math.cos(angle) * s, Math.sin(angle) * s, rnd() - 0.5, (rnd() - 0.5) * 1.2];
+  }
+  // Random start; directions are spread out so the neurons do not all begin as copies of each other.
+  function init(h, rnd = Math.random) {
+    const p = [], a = rnd() * 2 * Math.PI;
+    for (let j = 0; j < h; j++) p.push(...neuron(a + (j + rnd() * 0.5) * 2 * Math.PI / h, rnd));
+    p.push(0);
+    return p;
+  }
+  const size = p => (p.length - 1) / 4;
+  function add(p, rnd = Math.random) {
+    return [...p.slice(0, -1), ...neuron(rnd() * 2 * Math.PI, rnd), p[p.length - 1]];
+  }
+  const remove = p => [...p.slice(0, -5), p[p.length - 1]];
+  const hidden = (p, j, x, y) => Math.tanh(p[4 * j] * x + p[4 * j + 1] * y + p[4 * j + 2]);
+  function guess(p, x, y) {                  // 0 = surely orange, 1 = surely blue
+    let z = p[p.length - 1];
+    for (let j = 0; j < size(p); j++) z += p[4 * j + 3] * hidden(p, j, x, y);
+    return 1 / (1 + Math.exp(-z));
+  }
+  function gradient(p, dots) {               // backpropagation
+    const g = new Array(p.length).fill(0), h = size(p);
+    for (const d of dots) {
+      const e = (guess(p, d.x, d.y) - d.t) / dots.length;
+      for (let j = 0; j < h; j++) {
+        const a = hidden(p, j, d.x, d.y), back = e * p[4 * j + 3] * (1 - a * a);
+        g[4 * j] += back * d.x; g[4 * j + 1] += back * d.y; g[4 * j + 2] += back; g[4 * j + 3] += e * a;
+      }
+      g[p.length - 1] += e;
+    }
+    return g;
+  }
+  const miss = (p, dots) => dots.reduce((s, d) => s + Math.abs(guess(p, d.x, d.y) - d.t), 0) / dots.length;
+  const right = (p, dots) => dots.filter(d => (guess(p, d.x, d.y) > 0.5) === !!d.t).length;
+  // One round over all dots (Adam optimiser).
+  function round(p, dots, m, lr = 0.05) {
+    const g = gradient(p, dots);
+    m.n = (m.n || 0) + 1; m.a ||= p.map(() => 0); m.b ||= p.map(() => 0);
+    return p.map((w, i) => {
+      const gi = g[i] + 0.0003 * w;
+      m.a[i] = 0.9 * m.a[i] + 0.1 * gi; m.b[i] = 0.999 * m.b[i] + 0.001 * gi * gi;
+      return w - lr * (m.a[i] / (1 - 0.9 ** m.n)) / (Math.sqrt(m.b[i] / (1 - 0.999 ** m.n)) + 1e-8);
+    });
+  }
+  // Learn from a single dot; the nudge is shrunk until it really helps for that dot.
+  function learnOne(p, d) {
+    const g = gradient(p, [d]), before = Math.abs(guess(p, d.x, d.y) - d.t);
+    for (let lr = 0.6; lr > 1e-4; lr /= 2) {
+      const q = p.map((w, i) => w - lr * g[i]);
+      if (Math.abs(guess(q, d.x, d.y) - d.t) < before) return q;
+    }
+    return p;
+  }
+  return { TASKS, makeDots, init, size, add, remove, hidden, guess, gradient, miss, right, round, learnOne };
+})();
+</script>
+
+<script>
+const TEXT = {
+  en: {
+    ch1: '1. Neurons look', ch2: '2. Neurons learn', ch3: '3. More neurons',
+    title: 'How does a machine learn?', netTitle: 'The machine: small helpers, connected',
+    picTitle: 'What it believes: blue or orange?', curveTitle: 'How far off it is, on average',
+    plus: 'strengthens', minus: 'weakens', thick: 'Thicker = more influence',
+    step: 'One step', train: 'Train', pause: 'Pause', reset: 'Reset', neurons: 'Neurons', task: 'Task',
+    border: 'Two sides', island: 'Island', corners: 'Four corners',
+    inX: 'left / right', inY: 'up / down', out: 'answer', less: 'Remove a neuron', more: 'Add a neuron',
+    blue: 'blue', orange: 'orange', steps: 'learning steps', at: (n, e) => `After ${n}: ${e}% off`,
+    hello: ['It knows nothing yet.', 'It should learn which places are blue and which are orange. Press “One step” or “Train”.'],
+    look: ['It looks at one dot…', 'Only the position goes in. The colour stays hidden.'],
+    guess: (c, s) => [`Its guess: ${c}, ${s}% sure.`, 'Now we show it the right answer.'],
+    veryWrong: c => [`Wrong by a lot, adjusting.`, `The dot is ${c}. The error travels back: every connection learns its share.`],
+    wrong: c => [`Just missed, adjusting.`, `The dot is ${c}. The error travels back: every connection learns its share.`],
+    unsure: c => [`Right, but unsure. Adjusting a little.`, `The dot is ${c}. The error travels back through the connections.`],
+    ok: c => [`Right! Hardly anything to change.`, `The dot is ${c}. Small error, small correction.`],
+    after: (c, a, b) => ['Adjusted a little.', `For this dot, “${c}” went from ${a}% to ${b}%. Now the next dot…`],
+    training: (r, n) => [`${r} of ${n} dots right`, 'Guess, compare, adjust. Again and again, with all the dots.'],
+    paused: (r, n) => [`Paused: ${r} of ${n} dots right`, 'Press “Train” to carry on.'],
+    done: (r, n) => [`Learned! ${r} of ${n} dots right.`, 'Nobody told it the rule. It only corrected its mistakes.'],
+    stuckFew: (r, n) => [`Stuck: only ${r} of ${n} dots right.`, 'It has too few neurons for this task. Add one and train again.'],
+    stuck: (r, n) => [`Stuck: ${r} of ${n} dots right.`, 'That happens after an unlucky start. Press “Reset” and try again, or add a neuron.'],
+    added: h => [`Now it has ${h} neurons.`, 'The new one knows nothing yet. Press “Train”.'],
+    removed: h => [h === 1 ? 'Now it has just 1 neuron.' : `Now it has ${h} neurons.`, 'Some of what it learned is gone. Can it still manage? Press “Train”.'],
+  },
+  de: {
+    ch1: '1. Neuronen schauen', ch2: '2. Neuronen lernen', ch3: '3. Mehr Neuronen',
+    title: 'Wie lernt eine Maschine?', netTitle: 'Die Maschine: kleine Helfer, verbunden',
+    picTitle: 'Was sie glaubt: blau oder orange?', curveTitle: 'Wie weit sie im Schnitt danebenliegt',
+    plus: 'verstärkt', minus: 'schwächt ab', thick: 'Dicker = mehr Einfluss',
+    step: 'Ein Schritt', train: 'Trainieren', pause: 'Pause', reset: 'Neustart', neurons: 'Neuronen', task: 'Aufgabe',
+    border: 'Zwei Seiten', island: 'Insel', corners: 'Vier Ecken',
+    inX: 'links / rechts', inY: 'oben / unten', out: 'Antwort', less: 'Neuron entfernen', more: 'Neuron hinzufügen',
+    blue: 'blau', orange: 'orange', steps: 'Lernschritte', at: (n, e) => `Nach ${n}: ${e} % daneben`,
+    hello: ['Sie weiß noch nichts.', 'Sie soll lernen, wo es blau ist und wo orange. Drücken Sie „Ein Schritt“ oder „Trainieren“.'],
+    look: ['Sie schaut sich einen Punkt an …', 'Sie erfährt nur, wo er liegt. Die Farbe bleibt geheim.'],
+    guess: (c, s) => [`Sie tippt auf ${c}, zu ${s} % sicher.`, 'Jetzt zeigen wir ihr die richtige Antwort.'],
+    veryWrong: c => ['Weit daneben, wird angepasst.', `Der Punkt ist ${c}. Der Fehler wandert zurück: Jede Verbindung lernt ihren Teil.`],
+    wrong: c => ['Knapp daneben, wird angepasst.', `Der Punkt ist ${c}. Der Fehler wandert zurück: Jede Verbindung lernt ihren Teil.`],
+    unsure: c => ['Richtig, aber unsicher. Wird leicht angepasst.', `Der Punkt ist ${c}. Der Fehler wandert durch die Verbindungen zurück.`],
+    ok: c => ['Richtig! Kaum etwas zu ändern.', `Der Punkt ist ${c}. Kleiner Fehler, kleine Korrektur.`],
+    after: (c, a, b) => ['Ein wenig angepasst.', `Bei diesem Punkt stieg „${c}“ von ${a} % auf ${b} %. Und jetzt der nächste …`],
+    training: (r, n) => [`${r} von ${n} Punkten richtig`, 'Tippen, vergleichen, anpassen. Immer wieder, mit allen Punkten.'],
+    paused: (r, n) => [`Pause: ${r} von ${n} Punkten richtig`, 'Mit „Trainieren“ geht es weiter.'],
+    done: (r, n) => [`Gelernt! ${r} von ${n} Punkten richtig.`, 'Niemand hat ihr die Regel verraten. Sie hat nur ihre Fehler korrigiert.'],
+    stuckFew: (r, n) => [`Sie kommt nicht weiter: nur ${r} von ${n} richtig.`, 'Für diese Aufgabe hat sie zu wenige Neuronen. Fügen Sie eins hinzu und trainieren Sie weiter.'],
+    stuck: (r, n) => [`Sie kommt nicht weiter: ${r} von ${n} richtig.`, 'Das passiert bei einem ungünstigen Start. Drücken Sie „Neustart“ oder fügen Sie ein Neuron hinzu.'],
+    added: h => [`Jetzt hat sie ${h} Neuronen.`, 'Das neue weiß noch nichts. Drücken Sie „Trainieren“.'],
+    removed: h => [h === 1 ? 'Jetzt hat sie nur noch 1 Neuron.' : `Jetzt hat sie ${h} Neuronen.`, 'Ein Teil des Gelernten ist weg. Schafft sie es trotzdem? Drücken Sie „Trainieren“.'],
+  },
+};
+const $ = id => document.getElementById(id);
+const BLUE = [42, 120, 214], ORANGE = [235, 104, 52], PLUS = '#0b8276', MINUS = '#8a4fc9', INK = '#1b2430', SOFT = '#556070';
+const NEEDED = { border: 1, island: 3, corners: 3 }, MAX = 8, LIMIT = 1500;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let lang = (navigator.language || 'en').startsWith('de') ? 'de' : 'en';
+try { lang = localStorage.getItem('lang') || lang; } catch {}
+if (!TEXT[lang]) lang = 'en';
+let task = 'island', dots, p, shown, memory, history, message = ['hello'], mood = '';
+let training = false, rounds = 0, goodFor = 0, credit = 0, run = 0, busy = false;
+let focus = null;      // the dot being looked at in "One step"
+let flow = null;       // {dir: 1 | -1, k: 0..1, size: [...]} pulses on the connections
+let answer = null;     // guess shown at the output
+
+// ---------- text ----------
+const colour = t => TEXT[lang][t ? 'blue' : 'orange'];
+function say(key, args = [], m = '') { message = [key, ...args]; mood = m; renderText(); }
+function renderText() {
+  const T = TEXT[lang], [key, ...args] = message;
+  // colours are stored as {t} so they follow the language switch
+  const entry = typeof T[key] === 'function' ? T[key](...args.map(a => a?.t === undefined ? a : colour(a.t))) : T[key];
+  $('say1').textContent = entry[0]; $('say2').textContent = entry[1];
+  $('say').className = 'say ' + mood;
+}
+function renderUI() {
+  const T = TEXT[lang], h = Core.size(p);
+  document.documentElement.lang = lang; document.title = T.title;
+  document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
+  document.querySelectorAll('[data-lang]').forEach(e => e.setAttribute('aria-pressed', e.dataset.lang === lang));
+  document.querySelectorAll('[data-task]').forEach(e => {
+    e.textContent = T[e.dataset.task]; e.setAttribute('aria-pressed', e.dataset.task === task);
+  });
+  $('train').textContent = training ? T.pause : T.train;
+  $('step').disabled = busy || training;
+  $('count').textContent = h; $('less').disabled = h <= 1; $('more').disabled = h >= MAX;
+  $('less').setAttribute('aria-label', T.less); $('more').setAttribute('aria-label', T.more);
+  $('net').setAttribute('aria-label', T.netTitle); $('pic').setAttribute('aria-label', T.picTitle);
+  $('curve').setAttribute('aria-label', `${T.curveTitle}: ${Math.round(history.at(-1) * 100)}%`);
+  renderText();
+}
+
+// ---------- actions ----------
+const record = () => history.push(Core.miss(p, dots));
+function stop() { run++; training = busy = false; focus = flow = answer = null; }
+function reset(h = Core.size(p)) {
+  stop(); dots = Core.makeDots(task); p = Core.init(h); shown = p.slice(); memory = {}; history = []; rounds = goodFor = 0;
+  record(); say('hello'); renderUI();
+}
+function resize(more) {
+  stop(); p = more ? Core.add(p) : Core.remove(p);
+  shown = more ? [...shown.slice(0, -1), 0, 0, 0, 0, shown.at(-1)] : Core.remove(shown);
+  memory = {}; rounds = goodFor = 0; record();
+  say(more ? 'added' : 'removed', [Core.size(p)]); renderUI();
+}
+function animate(ms, fn, id) {
+  if (calm) ms = Math.min(ms, 60);
+  return new Promise(ok => {
+    const t0 = performance.now();
+    (function tick() {
+      if (id !== run) return ok(false);
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      fn?.(k);
+      k < 1 ? requestAnimationFrame(tick) : ok(true);
+    })();
+  });
+}
+const pause = (ms, id) => new Promise(ok => setTimeout(() => ok(id === run), ms));
+async function oneStep() {
+  stop(); const id = run; busy = true; renderUI();
+  const d = dots[Math.floor(Math.random() * dots.length)];
+  focus = d; say('look');
+  if (!await pause(700, id)) return;
+  const h = Core.size(p), all = f => Array.from({ length: h }, (_, j) => f(j));
+  const forward = [...all(() => 0.6), ...all(() => 0.6), ...all(j => Math.abs(Core.hidden(p, j, d.x, d.y)))];
+  if (!await animate(1100, k => flow = { dir: 1, k, size: forward }, id)) return;
+  flow = null;
+  const g = Core.guess(p, d.x, d.y), off = Math.abs(g - d.t);
+  answer = g; say('guess', [{ t: +(g > 0.5) }, Math.round(Math.max(g, 1 - g) * 100)]);
+  if (!await pause(1500, id)) return;
+  const [key, m] = off > 0.7 ? ['veryWrong', 'bad'] : off > 0.5 ? ['wrong', 'bad'] : off > 0.2 ? ['unsure', ''] : ['ok', 'good'];
+  say(key, [{ t: d.t }], m); focus = { ...d, reveal: true };
+  const grad = Core.gradient(p, [d]), s = x => Math.min(1, Math.sqrt(Math.abs(x)) * 1.2);
+  const back = [...all(j => s(grad[4 * j])), ...all(j => s(grad[4 * j + 1])), ...all(j => s(grad[4 * j + 3]))];
+  if (!await animate(1500, k => flow = { dir: -1, k, size: back }, id)) return;
+  flow = null; p = Core.learnOne(p, d); memory = {}; rounds = goodFor = 0; record();
+  if (!await pause(900, id)) return;
+  answer = Core.guess(p, d.x, d.y);
+  const pct = v => Math.round((d.t ? v : 1 - v) * 100);
+  if (pct(answer) > pct(g)) say('after', [{ t: d.t }, pct(g), pct(answer)], m === 'bad' ? '' : m);
+  busy = false; renderUI();
+}
+function toggleTrain() {
+  if (training) { stop(); say('paused', [Core.right(p, dots), dots.length]); renderUI(); return; }
+  stop(); training = true; if (rounds >= LIMIT || goodFor) { rounds = goodFor = 0; }
+  say('training', [Core.right(p, dots), dots.length]); renderUI();
+}
+function trainFrame(dt, now) {
+  // Starts slowly so the first changes can be followed, then speeds up.
+  credit = Math.min(credit + dt * Math.min(120, 12 + rounds * 0.5), 12);
+  while (credit >= 1 && training) {
+    credit--; p = Core.round(p, dots, memory); rounds++; record();
+    const r = Core.right(p, dots);
+    goodFor = r >= dots.length * 0.97 && history.at(-1) < 0.06 ? goodFor + 1 : 0;
+    if (goodFor >= 40 || rounds >= LIMIT) {
+      const n = dots.length, ok = r >= n * 0.95;
+      stop();
+      say(ok ? 'done' : Core.size(p) < NEEDED[task] ? 'stuckFew' : 'stuck', [r, n], ok ? 'good' : 'bad');
+      renderUI(); return;
+    }
+  }
+  if (now - trainFrame.said > 400 || !trainFrame.said) { trainFrame.said = now; say('training', [Core.right(p, dots), dots.length]); }
+  const cycle = (now / 1200) % 2, h = Core.size(p), strength = Math.min(1, 0.25 + history.at(-1) * 1.6);
+  if (!calm) flow = { dir: cycle < 1 ? 1 : -1, k: cycle % 1, size: new Array(3 * h).fill(cycle < 1 ? 0.5 : strength) };
+}
+
+// ---------- drawing ----------
+function prepare(c) {
+  const r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+  const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+const rgb = c => `rgb(${c.map(Math.round)})`;
+function belief(v) {   // orange - pale grey - blue
+  const s = Math.abs(v - 0.5) * 2 * 0.62, c = v > 0.5 ? BLUE : ORANGE;
+  return c.map(x => 244 + (x - 244) * s);
+}
+const activity = a => { const k = (a + 1) / 2; return [244 - 200 * k, 246 - 186 * k, 249 - 165 * k]; };
+const tile = document.createElement('canvas');
+function field(g, n, x, y, s, f) {
+  tile.width = tile.height = n;
+  const t = tile.getContext('2d'), im = t.createImageData(n, n);
+  for (let r = 0, i = 0; r < n; r++) for (let c = 0; c < n; c++, i += 4) {
+    const q = f((c + 0.5) / n * 2 - 1, 1 - (r + 0.5) / n * 2);
+    im.data[i] = q[0]; im.data[i + 1] = q[1]; im.data[i + 2] = q[2]; im.data[i + 3] = 255;
+  }
+  t.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(tile, x, y, s, s);
+}
+function drawNet() {
+  const [g, w, h] = prepare($('net')), n = Core.size(shown), T = TEXT[lang], small = w < 520;
+  const font = small ? 14 : 18;
+  g.font = `600 ${font}px system-ui, sans-serif`; g.textAlign = 'center';
+  const s = Math.min(small ? 46 : 76, (h - 12) / n - 8), o = small ? 62 : 104;
+  const edge = Math.max(g.measureText(T.inX).width, g.measureText(T.inY).width) / 2 + 4;
+  const ins = [[edge, h * 0.3], [edge, h * 0.7]], ir = small ? 17 : 26;
+  const mid = j => [w * 0.52, h / 2 + (j - (n - 1) / 2) * Math.min(s + (small ? 14 : 26), (h - 8) / n)];
+  const out = [w - o / 2 - 6, h / 2];
+  const wires = [];
+  for (let i = 0; i < 2; i++) for (let j = 0; j < n; j++)
+    wires.push([ins[i][0] + ir, ins[i][1], mid(j)[0] - s / 2, mid(j)[1], shown[4 * j + i], 0]);
+  for (let j = 0; j < n; j++) wires.push([mid(j)[0] + s / 2, mid(j)[1], out[0] - o / 2, out[1], shown[4 * j + 3], 1]);
+  for (const [x1, y1, x2, y2, v] of wires) {
+    g.strokeStyle = v >= 0 ? PLUS : MINUS; g.globalAlpha = 0.35 + 0.55 * Math.tanh(Math.abs(v) / 2);
+    g.lineWidth = 1 + (small ? 8 : 13) * Math.tanh(Math.abs(v) / 5);
+    g.setLineDash(v >= 0 ? [] : [12, 6]);
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  }
+  g.globalAlpha = 1; g.setLineDash([]);
+  if (flow) {
+    const pos = flow.dir > 0 ? flow.k * 2 : 2 - flow.k * 2;
+    wires.forEach(([x1, y1, x2, y2, , layer], i) => {
+      const k = pos - layer; if (k < 0 || k > 1) return;
+      g.beginPath(); g.arc(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, 3 + 9 * flow.size[i], 0, 7);
+      g.fillStyle = flow.dir > 0 ? INK : '#c2324a'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+    });
+  }
+  ins.forEach(([x, y], i) => {
+    g.beginPath(); g.arc(x, y, ir, 0, 7); g.fillStyle = INK; g.fill();
+    g.fillStyle = '#fff'; g.font = `600 ${ir}px system-ui, sans-serif`; g.textBaseline = 'middle'; g.fillText(i ? '↕' : '↔', x, y + 1);
+    g.textBaseline = 'alphabetic'; g.font = `600 ${font}px system-ui, sans-serif`; g.fillStyle = SOFT;
+    g.fillText(i ? T.inY : T.inX, x, y + ir + font + 3);
+  });
+  const box = (x, y, z, f, res) => {
+    g.save(); g.beginPath(); g.roundRect(x - z / 2, y - z / 2, z, z, z * 0.18); g.clip(); field(g, res, x - z / 2, y - z / 2, z, f); g.restore();
+    g.lineWidth = 2.5; g.strokeStyle = INK; g.beginPath(); g.roundRect(x - z / 2, y - z / 2, z, z, z * 0.18); g.stroke();
+  };
+  for (let j = 0; j < n; j++) box(...mid(j), s, (x, y) => activity(Core.hidden(shown, j, x, y)), 14);
+  box(...out, o, (x, y) => belief(Core.guess(shown, x, y)), 22);
+  g.fillStyle = SOFT; g.fillText(T.out, out[0], out[1] - o / 2 - 9);
+  if (answer !== null) {
+    const blue = answer > 0.5; g.fillStyle = INK; g.font = `700 ${font + 2}px system-ui, sans-serif`;
+    g.fillText(`${colour(blue)}`, out[0], out[1] + o / 2 + font + 7);
+    g.fillText(`${Math.round(Math.max(answer, 1 - answer) * 100)}%`, out[0], out[1] + o / 2 + 2 * font + 11);
+  }
+}
+function drawPic() {
+  const [g, w] = prepare($('pic')), at = d => [(d.x + 1) / 2 * w, (1 - d.y) / 2 * w];
+  field(g, 48, 0, 0, w, (x, y) => belief(Core.guess(shown, x, y)));
+  const r = Math.max(4.5, w / 60);
+  for (const d of dots) {
+    g.globalAlpha = focus ? 0.3 : 1; g.beginPath(); g.arc(...at(d), r, 0, 7);
+    g.fillStyle = rgb(d.t ? BLUE : ORANGE); g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke();
+  }
+  g.globalAlpha = 1;
+  if (focus) {
+    const [x, y] = at(focus), R = r * 2.2;
+    g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = focus.reveal ? rgb(focus.t ? BLUE : ORANGE) : '#fff'; g.fill();
+    g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
+    if (!focus.reveal) { g.fillStyle = INK; g.font = `700 ${R * 1.4}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', x, y + 1); }
+  }
+}
+let hover = null;
+function drawCurve() {
+  const [g, w, h] = prepare($('curve')), L = 44, B = h - 22, top = 8, R = w - 10;
+  const N = Math.max(history.length - 1, 20), peak = Math.max(0.6, history.reduce((a, b) => Math.max(a, b), 0));
+  const X = i => L + i / N * (R - L), Y = v => B - v / peak * (B - top);
+  g.font = '14px system-ui, sans-serif'; g.fillStyle = SOFT; g.lineWidth = 1; g.strokeStyle = '#e3e7ec';
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (const v of [0, 0.25, 0.5]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(R, Y(v)); g.stroke(); g.fillText(`${v * 100}%`, L - 6, Y(v)); }
+  g.textBaseline = 'alphabetic'; g.fillText(`${history.length - 1} ${TEXT[lang].steps}`, R, h - 3);
+  g.strokeStyle = INK; g.lineWidth = 2.5; g.lineJoin = 'round'; g.beginPath();
+  history.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.stroke();
+  const last = history.length - 1, i = hover === null ? last : Math.max(0, Math.min(last, Math.round((hover - L) / (R - L) * N)));
+  if (hover !== null) {
+    g.strokeStyle = '#9aa4b1'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(i), top); g.lineTo(X(i), B); g.stroke();
+    $('tip').textContent = TEXT[lang].at(i, Math.round(history[i] * 100)); $('tip').style.left = `${Math.max(80, Math.min(w - 80, X(i)))}px`;
+  }
+  g.beginPath(); g.arc(X(i), Y(history[i]), 5, 0, 7); g.fillStyle = INK; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+}
+let before = performance.now();
+function frame(now) {
+  const dt = Math.max(0, Math.min(0.1, (now - before) / 1000)); before = now;
+  if (training) trainFrame(dt, now);
+  const k = 1 - Math.exp(-dt * 7);
+  shown = p.map((v, i) => shown[i] + (v - shown[i]) * k);
+  drawNet(); drawPic(); drawCurve();
+  requestAnimationFrame(frame);
+}
+
+// ---------- start ----------
+$('step').onclick = oneStep; $('train').onclick = toggleTrain; $('reset').onclick = () => reset();
+$('less').onclick = () => resize(false); $('more').onclick = () => resize(true);
+document.querySelectorAll('[data-task]').forEach(b => b.onclick = () => { task = b.dataset.task; reset(); });
+document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => {
+  lang = b.dataset.lang; try { localStorage.setItem('lang', lang); } catch {} renderUI();
+});
+$('curve').onpointermove = e => { hover = e.offsetX; $('tip').hidden = false; };
+$('curve').onpointerleave = () => { hover = null; $('tip').hidden = true; };
+reset(4);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
