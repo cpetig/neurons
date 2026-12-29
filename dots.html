@@ -218,7 +218,7 @@ const TEXT = {
     ch1: '1. Neurons look', ch2: '2. Neurons learn', ch3: '3. More neurons',
     title: 'How does a machine learn?', netTitle: 'The machine: small helpers, connected',
     picTitle: 'What it believes: blue or orange?', curveTitle: 'How far off it is, on average',
-    plus: 'strengthens', minus: 'weakens', thick: 'Thicker = more influence',
+    plus: 'passes the colours on', minus: 'swaps the colours', thick: 'Thicker = more influence',
     step: 'One step', train: 'Train', pause: 'Pause', reset: 'Reset', neurons: 'Neurons', task: 'Task',
     border: 'Two sides', island: 'Island', corners: 'Four corners',
     inX: 'left / right', inY: 'up / down', out: 'answer', less: 'Remove a neuron', more: 'Add a neuron',
@@ -243,7 +243,7 @@ const TEXT = {
     ch1: '1. Neuronen schauen', ch2: '2. Neuronen lernen', ch3: '3. Mehr Neuronen',
     title: 'Wie lernt eine Maschine?', netTitle: 'Die Maschine: kleine Helfer, verbunden',
     picTitle: 'Was sie glaubt: blau oder orange?', curveTitle: 'Wie weit sie im Schnitt danebenliegt',
-    plus: 'verstärkt', minus: 'schwächt ab', thick: 'Dicker = mehr Einfluss',
+    plus: 'gibt die Farben weiter', minus: 'vertauscht die Farben', thick: 'Dicker = mehr Einfluss',
     step: 'Ein Schritt', train: 'Trainieren', pause: 'Pause', reset: 'Neustart', neurons: 'Neuronen', task: 'Aufgabe',
     border: 'Zwei Seiten', island: 'Insel', corners: 'Vier Ecken',
     inX: 'links / rechts', inY: 'oben / unten', out: 'Antwort', less: 'Neuron entfernen', more: 'Neuron hinzufügen',
@@ -392,7 +392,7 @@ function belief(v) {   // orange - pale grey - blue
   const s = Math.abs(v - 0.5) * 2 * 0.62, c = v > 0.5 ? BLUE : ORANGE;
   return c.map(x => 244 + (x - 244) * s);
 }
-const activity = a => { const k = (a + 1) / 2; return [244 - 200 * k, 246 - 186 * k, 249 - 165 * k]; };
+const signal = a => belief((a + 1) / 2);   // inputs and middle neurons run from -1 (orange) to 1 (blue)
 const tile = document.createElement('canvas');
 function field(g, n, x, y, s, f) {
   tile.width = tile.height = n;
@@ -408,8 +408,8 @@ function drawNet() {
   const font = small ? 14 : 18;
   g.font = `600 ${font}px system-ui, sans-serif`; g.textAlign = 'center';
   const s = Math.min(small ? 46 : 76, (h - 12) / n - 8), o = small ? 62 : 104;
-  const edge = Math.max(g.measureText(T.inX).width, g.measureText(T.inY).width) / 2 + 4;
-  const ins = [[edge, h * 0.3], [edge, h * 0.7]], ir = small ? 17 : 26;
+  const edge = Math.max(small ? 25 : 40, g.measureText(T.inX).width, g.measureText(T.inY).width) / 2 + 4;
+  const ins = [[edge, h * 0.3], [edge, h * 0.7]], ir = small ? 23 : 38;   // half the tile size
   const mid = j => [w * 0.52, h / 2 + (j - (n - 1) / 2) * Math.min(s + (small ? 14 : 26), (h - 8) / n)];
   const out = [w - o / 2 - 6, h / 2];
   const wires = [];
@@ -431,17 +431,15 @@ function drawNet() {
       g.fillStyle = flow.dir > 0 ? INK : '#c2324a'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
     });
   }
-  ins.forEach(([x, y], i) => {
-    g.beginPath(); g.arc(x, y, ir, 0, 7); g.fillStyle = INK; g.fill();
-    g.fillStyle = '#fff'; g.font = `600 ${ir}px system-ui, sans-serif`; g.textBaseline = 'middle'; g.fillText(i ? '↕' : '↔', x, y + 1);
-    g.textBaseline = 'alphabetic'; g.font = `600 ${font}px system-ui, sans-serif`; g.fillStyle = SOFT;
-    g.fillText(i ? T.inY : T.inX, x, y + ir + font + 3);
-  });
   const box = (x, y, z, f, res) => {
     g.save(); g.beginPath(); g.roundRect(x - z / 2, y - z / 2, z, z, z * 0.18); g.clip(); field(g, res, x - z / 2, y - z / 2, z, f); g.restore();
     g.lineWidth = 2.5; g.strokeStyle = INK; g.beginPath(); g.roundRect(x - z / 2, y - z / 2, z, z, z * 0.18); g.stroke();
   };
-  for (let j = 0; j < n; j++) box(...mid(j), s, (x, y) => activity(Core.hidden(shown, j, x, y)), 14);
+  ins.forEach(([x, y], i) => {
+    box(x, y, ir * 2, (px, py) => signal(i ? py : px), 14);
+    g.fillStyle = SOFT; g.fillText(i ? T.inY : T.inX, x, y + ir + font + 3);
+  });
+  for (let j = 0; j < n; j++) box(...mid(j), s, (x, y) => signal(Core.hidden(shown, j, x, y)), 14);
   box(...out, o, (x, y) => belief(Core.guess(shown, x, y)), 22);
   g.fillStyle = SOFT; g.fillText(T.out, out[0], out[1] - o / 2 - 9);
   if (answer !== null) {
