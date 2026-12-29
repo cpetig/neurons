@@ -65,7 +65,7 @@ canvas { display: block; width: 100%; }
 .nethead button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 12px; }
 .nethead svg { width: 30px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
 .hint { color: var(--soft); font-size: 16px; margin: 8px 0 0; }
-.controls { display: flex; flex-wrap: wrap; gap: 12px 26px; align-items: center; margin-bottom: 12px; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-bottom: 12px; }
 .group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .count { font-size: 24px; font-weight: 700; min-width: 1.4em; text-align: center; }
 .lbl { color: var(--soft); }
@@ -76,6 +76,8 @@ canvas { display: block; width: 100%; }
   #pic { max-width: 300px; }
   .say { min-height: 8em; position: sticky; top: 0; z-index: 1; box-shadow: 0 2px 10px #1b243022; }
   #netCard { scroll-margin-top: 210px; }
+  #tasks { flex-wrap: wrap; gap: 6px; }
+  #tasks button { margin: 0; border-radius: 12px; padding: 6px 12px; }
   .main-actions {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; padding: 10px;
     background: var(--card); border-top: 2px solid var(--line); flex-wrap: nowrap;
@@ -111,7 +113,7 @@ canvas { display: block; width: 100%; }
     <div class="group">
       <span class="lbl" data-t="task"></span>
       <div class="seg" id="tasks" role="group">
-        <button data-task="border"></button><button data-task="island"></button><button data-task="corners"></button>
+        <button data-task="border"></button><button data-task="island"></button><button data-task="corners"></button><button data-task="ring"></button><button data-task="checker"></button>
       </div>
     </div>
   </div>
@@ -156,8 +158,14 @@ const Core = (() => {
     border: (x, y) => { const d = 0.8 * x + 0.6 * y; return Math.abs(d) < 0.1 ? null : d > 0; },
     island: (x, y) => { const r = Math.hypot(x, y); return r < 0.45 ? true : r > 0.65 ? false : null; },
     corners: (x, y) => Math.min(Math.abs(x), Math.abs(y)) < 0.1 ? null : x * y > 0,
+    // The next two usually need more than four neurons.
+    ring: (x, y) => { const r = Math.hypot(x, y); return Math.min(Math.abs(r - 0.35), Math.abs(r - 0.75)) < 0.06 ? null : r > 0.35 && r < 0.75; },
+    checker: (x, y) => {
+      if (Math.min(Math.abs(Math.abs(x) - 0.32), Math.abs(Math.abs(y) - 0.32)) < 0.05) return null;
+      return (Math.abs(x) < 0.32) === (Math.abs(y) < 0.32);
+    },
   };
-  function makeDots(task, n = 100, rnd = Math.random) {
+  function makeDots(task, n = task === 'ring' || task === 'checker' ? 140 : 100, rnd = Math.random) {
     const dots = [], want = [n / 2, n / 2];
     while (dots.length < n) {
       const x = rnd() * 1.9 - 0.95, y = rnd() * 1.9 - 0.95, c = TASKS[task](x, y);
@@ -245,7 +253,7 @@ const TEXT = {
     bent: ['The curve is back.', 'Each neuron can tip from orange to blue again. Press “Train”.'],
     stuckFlat: (r, n) => [`Stuck: only ${r} of ${n} dots right.`, 'Without the curve it can only draw one straight border, no matter how many neurons it has. Switch the curve back on.'],
     step: 'One step', next: 'Continue', train: 'Train', pause: 'Pause', reset: 'Reset', neurons: 'Neurons', task: 'Task',
-    border: 'Two sides', island: 'Island', corners: 'Four corners',
+    border: 'Two sides', island: 'Island', corners: 'Four corners', ring: 'Ring', checker: 'Checkerboard',
     inX: 'left / right', inY: 'up / down', out: 'answer', less: 'Remove a neuron', more: 'Add a neuron',
     blue: 'blue', orange: 'orange', steps: 'learning steps', at: (n, e) => `After ${n}: ${e}% off`,
     hello: ['It knows nothing yet.', 'It should learn which places are blue and which are orange. Press “One step” or “Train”.'],
@@ -282,7 +290,7 @@ const TEXT = {
     bent: ['Die Kurve ist wieder da.', 'Jedes Neuron kann wieder von Orange nach Blau kippen. Drücken Sie „Trainieren“.'],
     stuckFlat: (r, n) => [`Sie kommt nicht weiter: nur ${r} von ${n} richtig.`, 'Ohne die Kurve kann sie nur eine gerade Grenze ziehen, egal wie viele Neuronen sie hat. Schalten Sie die Kurve wieder ein.'],
     step: 'Ein Schritt', next: 'Weiter', train: 'Trainieren', pause: 'Pause', reset: 'Neustart', neurons: 'Neuronen', task: 'Aufgabe',
-    border: 'Zwei Seiten', island: 'Insel', corners: 'Vier Ecken',
+    border: 'Zwei Seiten', island: 'Insel', corners: 'Vier Ecken', ring: 'Ring', checker: 'Schachbrett',
     inX: 'links / rechts', inY: 'oben / unten', out: 'Antwort', less: 'Neuron entfernen', more: 'Neuron hinzufügen',
     blue: 'blau', orange: 'orange', steps: 'Lernschritte', at: (n, e) => `Nach ${n}: ${e} % daneben`,
     hello: ['Sie weiß noch nichts.', 'Sie soll lernen, wo es blau ist und wo orange. Drücken Sie „Ein Schritt“ oder „Trainieren“.'],
@@ -311,7 +319,8 @@ const TEXT = {
 };
 const $ = id => document.getElementById(id);
 const BLUE = [42, 120, 214], ORANGE = [235, 104, 52], PLUS = '#2a78d6', MINUS = '#eb6834', INK = '#1b2430', SOFT = '#556070', ERROR = '#b0189a';
-const NEEDED = { border: 1, island: 3, corners: 3 }, MAX = 8, LIMIT = 1500;
+const NEEDED = { border: 1, island: 3, corners: 3, ring: 6, checker: 6 }, MAX = 8;
+const limit = () => NEEDED[task] > 4 ? 2500 : 1500;   // rounds before it counts as stuck
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let lang = (navigator.language || 'en').startsWith('de') ? 'de' : 'en';
@@ -442,7 +451,7 @@ async function oneStep() {
 }
 function toggleTrain() {
   if (training) { stop(); say('paused', [Core.right(p, dots), dots.length]); renderUI(); return; }
-  stop(); training = true; if (rounds >= LIMIT || goodFor) { rounds = goodFor = 0; }
+  stop(); training = true; if (rounds >= limit() || goodFor) { rounds = goodFor = 0; }
   say('training', [Core.right(p, dots), dots.length]); renderUI();
 }
 function trainFrame(dt, now) {
@@ -452,7 +461,7 @@ function trainFrame(dt, now) {
     credit--; p = Core.round(p, dots, memory); rounds++; record();
     const r = Core.right(p, dots);
     goodFor = r >= dots.length * 0.97 && history.at(-1) < 0.06 ? goodFor + 1 : 0;
-    if (goodFor >= 40 || rounds >= LIMIT) {
+    if (goodFor >= 40 || rounds >= limit()) {
       const n = dots.length, ok = r >= n * 0.95;
       stop();
       say(ok ? 'done' : !bent && task !== 'border' ? 'stuckFlat' : Core.size(p) < NEEDED[task] ? 'stuckFew' : 'stuck', [r, n], ok ? 'good' : 'bad');
