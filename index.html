@@ -49,9 +49,8 @@ button[aria-pressed="true"], button.main { background: var(--ink); border-color:
 .icons button { padding: 4px; min-height: 40px; border-radius: 9px; display: flex; align-items: center; justify-content: center; gap: 5px; }
 .icons button.now { border-color: var(--ink); }
 .icons .mini { width: 26px; height: 26px; }
-.dots { display: grid; gap: 5px; }
-.dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #9aa4b1; }
-.dots i.on { background: #e0a100; border-color: var(--ink); }
+.dots { display: grid; gap: 4px; }
+.dots i { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid #7b8694; }
 .nethead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; margin-bottom: 6px; }
 .nethead h2 { margin: 0; }
 .act { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--soft); }
@@ -59,14 +58,14 @@ button[aria-pressed="true"], button.main { background: var(--ink); border-color:
 .act svg { width: 30px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
 .netbox { position: relative; }
 .netbox button { position: absolute; min-height: 0; padding: 0; background: none; border: 3px solid transparent; border-radius: 8px; }
-.netbox button:hover { border-color: #e0a100; }
+.netbox button:hover { border-color: var(--ink); }
 .mini { display: grid; grid-template-columns: 1fr 1fr; width: 32px; height: 32px; border: 1.5px solid var(--ink); }
 .mini i { background: #111; } .mini i.on { background: #fff; }
 canvas { display: block; width: 100%; }
 #net { height: clamp(350px, 46vh, 480px); }
 .key { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--soft); font-size: 16px; margin-top: 6px; }
-.key i { display: inline-block; width: 34px; margin-right: 7px; vertical-align: middle; border-top: 6px solid #0b8276; }
-.key .minus { border-top: 6px dashed #8a4fc9; }
+.key i { display: inline-block; width: 34px; margin-right: 7px; vertical-align: middle; border-top: 6px solid #2a78d6; }
+.key .minus { border-top: 6px dashed #eb6834; }
 .biases { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px 26px; align-items: center; margin-top: 8px; }
 .bias { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; }
 .bias b, .bias input { flex: 1 0 100%; }
@@ -83,12 +82,12 @@ canvas { display: block; width: 100%; }
   .app { padding: 10px; }
   .stage, .learn { grid-template-columns: minmax(0, 1fr); }
   #image { max-width: 190px; }
-  #net { height: 300px; }
+  #net { height: 340px; }
   .biases { grid-template-columns: minmax(0, 1fr); }
   .icons { grid-template-columns: repeat(8, 1fr); gap: 4px; }
   .icons button { padding: 2px; gap: 2px; }
-  .icons .mini { width: 20px; height: 20px; }
-  .dots i { width: 8px; height: 8px; }
+  .icons .mini { width: 18px; height: 18px; }
+  .dots i { width: 11px; height: 11px; }
 }
 </style>
 </head>
@@ -208,10 +207,10 @@ const TEXT = {
   en: {
     title: 'How does a machine learn?', ch1: '1. Neurons look', ch2: '2. Neurons learn', ch3: '3. More neurons',
     imageTitle: 'The picture: 4 pixels', tap: 'Tap a pixel to change its brightness.', netTitle: 'The machine: two neurons',
-    plus: 'speaks for it', minus: 'speaks against it', thick: 'The numbers are the weights. Thicker = counts more', sum: 'Sum',
+    plus: 'speaks for it', minus: 'speaks against it', thick: 'Input × weight lands in the neuron. Added up, plus bias = sum.', sum: 'Sum',
     bias0: 'Bias of the upper neuron', bias1: 'Bias of the lower neuron', strict: 'hard to convince', easy: 'easy to convince', restore: 'Start again',
-    tapWeight: 'Tap a field inside a neuron: +4 should be bright, −4 should be dark, 0 does not matter.',
-    dotsText: 'The dots show who says yes: upper or lower neuron.', upper: 'upper', lower: 'lower', weight: (n, p, v) => `${n} neuron, ${p}: ${v}`,
+    tapWeight: 'Tap a multiplier (×) on a line to change it: 4 should be bright, −4 should be dark, 0 does not matter.',
+    dotsText: 'The dots show the answers of the upper and lower neuron: orange 0%, white 50%, blue 100%.', upper: 'upper', lower: 'lower', weight: (n, p, v) => `${n} neuron, ${p}: ${v}`,
     right: 'Right bright?', top: 'Top bright?', tr: 'Top-right triangle?', br: 'Bottom-right triangle?', white: 'All white?', black: 'All black?', own: 'Your own neuron', always: 'Always yes', never: 'Always no',
     built: (n, name, k) => [`The ${n} neuron now answers: “${name}”`, `It says yes to ${k} of the 16 pictures. The dots show which.`],
     builtOwn: (n, k) => [`The ${n} neuron says yes to ${k} of the 16 pictures.`, 'The dots beside the small pictures show which ones.'],
@@ -220,7 +219,7 @@ const TEXT = {
     answers: (a, b) => [`Upper neuron: ${a}. Lower neuron: ${b}.`, 'Change the weights or the bias and watch the dots beside the small pictures.'], yes: 'yes', no: 'no',
     biasName: 'The bias is the starting point.', biasText: 'It counts even when the picture is black. If it is negative, the bright pixels must first outweigh it. The ring under each curve marks the bias, the bar shows how far the pixels push from there.',
     act: 'Activation function', curved: 'Curve', straight: 'Straight',
-    flat: ['Now the answers are lukewarm.', 'The straight line only passes the sum along: hardly any answer is a clear yes or no. The curve is what makes a neuron decide.'],
+    flat: ['Now the answers are lukewarm.', 'The straight line only passes the sum along: hardly any clear yes or no, and the dots turn pale. The curve is what makes a neuron decide.'],
     flatName: 'The activation function is now a straight line.', flatText: 'Every bit of extra brightness adds the same amount. Nothing tips over, and extreme sums even give less than 0% or more than 100%.',
     actName: 'The curve is the activation function.', actText: 'The neuron adds everything up. The curve turns that sum into an answer: far left means no, far right means yes, and in between it tips over.',
     numbers: 'numbers', left: 'Left bright?', bottom: 'Bottom bright?', tl: 'Top-left triangle?', bl: 'Bottom-left triangle?',
@@ -242,7 +241,7 @@ const TEXT = {
     after: (a, b) => ['Adjusted a little.', `For this picture it was ${a}% off, now it is ${b}% off. Next one?`],
     training: (r, n) => [`${r} of ${n} pictures right`, 'Guess, compare, adjust. Again and again.'],
     paused: (r, n) => [`Paused: ${r} of ${n} pictures right`, 'Press “Train” to carry on.'],
-    done: (r, n) => [`Learned! ${r} of ${n} pictures right.`, 'Look inside the neurons: the triangles have appeared there. Now test it with your own picture.'],
+    done: (r, n) => [`Learned! ${r} of ${n} pictures right.`, 'Look at the multipliers: plus for the triangle’s bright pixels, minus for the dark one. Now test your own picture.'],
     stuck: (r, n) => [`${r} of ${n} pictures right so far.`, 'Press “Train” to carry on.'],
     try: { none: ['Its answer: neither triangle.', 'Is it wrong? Then tell it the right answer below.'], left: ['Its answer: top-left triangle.', 'Is it wrong? Then tell it the right answer below.'],
       bottom: ['Its answer: bottom-left triangle.', 'Is it wrong? Then tell it the right answer below.'], both: ['It says: both at once!', 'That cannot be. Tell it the right answer below.'] },
@@ -250,10 +249,10 @@ const TEXT = {
   de: {
     title: 'Wie lernt eine Maschine?', ch1: '1. Neuronen schauen', ch2: '2. Neuronen lernen', ch3: '3. Mehr Neuronen',
     imageTitle: 'Das Bild: 4 Bildpunkte', tap: 'Tippen Sie auf ein Feld, um die Helligkeit zu ändern.', netTitle: 'Die Maschine: zwei Neuronen',
-    plus: 'spricht dafür', minus: 'spricht dagegen', thick: 'Die Zahlen sind die Gewichte. Dicker = zählt mehr', sum: 'Summe',
+    plus: 'spricht dafür', minus: 'spricht dagegen', thick: 'Eingabe × Gewicht landet im Neuron. Zusammen, plus Bias = Summe.', sum: 'Summe',
     bias0: 'Bias des oberen Neurons', bias1: 'Bias des unteren Neurons', strict: 'schwer zu überzeugen', easy: 'leicht zu überzeugen', restore: 'Zurücksetzen',
-    tapWeight: 'Tippen Sie im Neuron auf ein Feld: +4 soll hell sein, −4 soll dunkel sein, 0 ist egal.',
-    dotsText: 'Die Punkte zeigen, wer Ja sagt: oberes oder unteres Neuron.', upper: 'obere', lower: 'untere', weight: (n, p, v) => `Das ${n} Neuron, ${p}: ${v}`,
+    tapWeight: 'Tippen Sie auf einen Multiplikator (×), um ihn zu ändern: 4 soll hell sein, −4 soll dunkel sein, 0 ist egal.',
+    dotsText: 'Die Punkte zeigen die Antworten des oberen und unteren Neurons: Orange 0 %, Weiß 50 %, Blau 100 %.', upper: 'obere', lower: 'untere', weight: (n, p, v) => `Das ${n} Neuron, ${p}: ${v}`,
     right: 'Rechts hell?', top: 'Oben hell?', tr: 'Dreieck oben rechts?', br: 'Dreieck unten rechts?', white: 'Alles weiß?', black: 'Alles schwarz?', own: 'Eigenes Neuron', always: 'Immer ja', never: 'Immer nein',
     built: (n, name, k) => [`Das ${n} Neuron beantwortet jetzt: „${name}“`, `Es sagt zu ${k} der 16 Bilder Ja. Die Punkte zeigen, zu welchen.`],
     builtOwn: (n, k) => [`Das ${n} Neuron sagt zu ${k} der 16 Bilder Ja.`, 'Die Punkte neben den kleinen Bildern zeigen, zu welchen.'],
@@ -262,7 +261,7 @@ const TEXT = {
     answers: (a, b) => [`Oberes Neuron: ${a}. Unteres Neuron: ${b}.`, 'Ändern Sie Gewichte oder Bias und beobachten Sie die Punkte neben den kleinen Bildern.'], yes: 'ja', no: 'nein',
     biasName: 'Der Bias ist der Startpunkt.', biasText: 'Er zählt auch dann, wenn das Bild schwarz ist. Ist er negativ, müssen die hellen Felder ihn erst überwinden. Der Ring unter jeder Kurve zeigt den Bias, der Balken, wie weit die Felder von dort aus schieben.',
     act: 'Aktivierungsfunktion', curved: 'Kurve', straight: 'Gerade',
-    flat: ['Jetzt sind die Antworten lauwarm.', 'Die Gerade reicht die Summe nur weiter: Kaum eine Antwort ist ein klares Ja oder Nein. Erst die Kurve bringt ein Neuron dazu, sich zu entscheiden.'],
+    flat: ['Jetzt sind die Antworten lauwarm.', 'Die Gerade reicht die Summe nur weiter: kaum ein klares Ja oder Nein, und die Punkte werden blass. Erst die Kurve bringt ein Neuron dazu, sich zu entscheiden.'],
     flatName: 'Die Aktivierungsfunktion ist jetzt eine Gerade.', flatText: 'Jedes bisschen mehr Helligkeit zählt gleich viel. Nichts kippt, und extreme Summen ergeben sogar weniger als 0 % oder mehr als 100 %.',
     actName: 'Die Kurve ist die Aktivierungsfunktion.', actText: 'Das Neuron zählt alles zusammen. Die Kurve macht aus der Summe eine Antwort: ganz links heißt nein, ganz rechts heißt ja, dazwischen kippt es.',
     numbers: 'Zahlen', left: 'Links hell?', bottom: 'Unten hell?', tl: 'Dreieck oben links?', bl: 'Dreieck unten links?',
@@ -284,16 +283,17 @@ const TEXT = {
     after: (a, b) => ['Ein wenig angepasst.', `Bei diesem Bild lag sie ${a} % daneben, jetzt ${b} %. Noch eins?`],
     training: (r, n) => [`${r} von ${n} Bildern richtig`, 'Tippen, vergleichen, anpassen. Immer wieder.'],
     paused: (r, n) => [`Pause: ${r} von ${n} Bildern richtig`, 'Mit „Trainieren“ geht es weiter.'],
-    done: (r, n) => [`Gelernt! ${r} von ${n} Bildern richtig.`, 'Schauen Sie in die Neuronen: Dort sind die Dreiecke entstanden. Testen Sie sie jetzt mit einem eigenen Bild.'],
+    done: (r, n) => [`Gelernt! ${r} von ${n} Bildern richtig.`, 'Sehen Sie die Multiplikatoren: Plus für die hellen Felder des Dreiecks, Minus für das dunkle. Testen Sie jetzt ein eigenes Bild.'],
     stuck: (r, n) => [`Bisher ${r} von ${n} Bildern richtig.`, 'Mit „Trainieren“ geht es weiter.'],
     try: { none: ['Ihre Antwort: keins der beiden Dreiecke.', 'Stimmt das nicht? Dann verraten Sie ihr unten die richtige Antwort.'], left: ['Ihre Antwort: Dreieck oben links.', 'Stimmt das nicht? Dann verraten Sie ihr unten die richtige Antwort.'],
       bottom: ['Ihre Antwort: Dreieck unten links.', 'Stimmt das nicht? Dann verraten Sie ihr unten die richtige Antwort.'], both: ['Sie sagt: beides zugleich!', 'Das kann nicht sein. Verraten Sie ihr unten die richtige Antwort.'] },
   },
 };
 const $ = id => document.getElementById(id);
-const PLUS = '#0b8276', MINUS = '#8a4fc9', INK = '#1b2430', SOFT = '#556070', RED = '#c2324a';
+const PLUS = '#2a78d6', MINUS = '#eb6834', INK = '#1b2430', SOFT = '#556070', BAD = '#c2324a', ERROR = '#b0189a';
 const bright = a => a.reduce((s, v) => s + v, 0), PRESETS = Core.ALL.slice().sort((a, b) => bright(a) - bright(b));
-const cellButtons = [];   // invisible buttons over the fields of the drawn neurons (chapter 1)
+const PHONE = [0.14, 0.58];   // where the multipliers sit on narrow screens, per neuron
+const cellButtons = [];   // invisible buttons over the drawn multipliers (chapter 1)
 const ANSWERS = [['tTL', [1, 0], Core.TL], ['tBL', [0, 1], Core.BL], ['tNone', [0, 0], null]];
 const RATE = 3, STEP_RATE = 0.7, LIMIT = 3000, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -337,13 +337,20 @@ function renderText() {
   $('say1').textContent = e[0]; $('say2').textContent = e[1]; $('say').className = 'say ' + mood;
 }
 const mini = a => `<span class="mini">${a.map(v => `<i class="${v ? 'on' : ''}"></i>`).join('')}</span>`;
-// Two dots beside every small picture: does the upper / lower neuron say yes?
+// Two dots beside every small picture: the output of the upper / lower neuron, from orange (0%) over white (50%) to blue (100%).
+const outputColour = v => {
+  const k = Math.min(1, Math.abs(v - 0.5) * 2), c = v > 0.5 ? [42, 120, 214] : [235, 104, 52];
+  return `rgb(${c.map(x => Math.round(255 + (x - 255) * k))})`;
+};
 let dotState = '';
 function renderDots() {
-  const all = PRESETS.map(a => net.map(w => Core.yes(w, a))), key = all.join();
+  const all = PRESETS.map(a => shown.map(w => activation(Core.sum(w, a)))), key = all.map(p => p.map(v => v.toFixed(2))).join();
   if (key === dotState) return;
   dotState = key;
-  [...$('presets').children].forEach((b, k) => b.querySelectorAll('.dots i').forEach((d, n) => d.className = all[k][n] ? 'on' : ''));
+  [...$('presets').children].forEach((b, k) => {
+    b.querySelectorAll('.dots i').forEach((d, n) => d.style.background = outputColour(all[k][n]));
+    b.title = all[k].map(v => `${Math.round(v * 100)}%`).join(' / ');
+  });
 }
 function renderImage() {
   [...$('presets').children].forEach((b, k) => b.classList.toggle('now', PRESETS[k].every((v, i) => v === image[i])));
@@ -384,7 +391,7 @@ function open(name) {
   if (name === 'learn') say('hello'); else { image = [1, 0, 1, 0]; sayLook(); }
   renderUI();
 }
-function setImage(x) { stop(); image = x.slice(); chapter === 'learn' ? say('try') : sayLook(); renderUI(); }
+function setImage(x) { stop(); image = x.slice(); chapter === 'learn' ? say('try') : sayLook(); renderUI(); const id = run; animate(1100, k => flow = { dir: 1, k }, id).then(ok => { if (ok) flow = null; }); }
 function update(n) { net = learned = n; history.push(Core.miss(net, set)); }
 function animate(ms, fn, id) {
   if (calm) ms = 60;
@@ -401,7 +408,7 @@ const pause = (ms, id) => new Promise(ok => setTimeout(() => ok(id === run), ms)
 async function learnFrom(ex) {
   stop(); const id = run; busy = true; rounds = 0; image = ex.x.slice(); say('show'); renderUI();
   if (innerWidth <= 820) $('netCard').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
-  if (!await animate(1300, k => flow = { dir: 1, k, size: [[...ex.x, 1], [...ex.x, 1]] }, id)) return;
+  if (!await animate(1300, k => flow = { dir: 1, k }, id)) return;
   flow = null;
   if (!await pause(500, id)) return;
   target = ex.t;
@@ -433,7 +440,7 @@ function trainFrame(dt, now) {
   if (now - lastSay > 400) { lastSay = now; say('training', score()); }
   if (now - lastImage > 500) { lastImage = now; const e = set[Math.floor(Math.random() * set.length)]; image = e.x.slice(); target = e.t; renderImage(); }
   const c = (now / 1000) % 2, s = Math.min(1, 0.2 + history.at(-1) * 1.6);
-  if (!calm) flow = { dir: c < 1 ? 1 : -1, k: c % 1, size: c < 1 ? [[...image, 1], [...image, 1]] : [Array(5).fill(s), Array(5).fill(s)] };
+  if (!calm) flow = { dir: c < 1 ? 1 : -1, k: c % 1, size: [Array(5).fill(s), Array(5).fill(s)] };
 }
 
 // ---------- drawing ----------
@@ -447,44 +454,66 @@ function prepare(c) {
 function drawNet() {
   const [g, w, h] = prepare($('net')), T = TEXT[lang], small = w < 560, font = small ? 14 : 19;
   const F = (s, b = 600) => g.font = `${b} ${s}px system-ui, sans-serif`;
-  const cell = small ? 38 : 50, box = small ? 76 : 116, bar = small ? 74 : 150;
-  const inX = cell / 2 + 4, nx = w - bar - box / 2 - (small ? 14 : 36), top = font + 12;
+  const cell = small ? 34 : 50, shift = small ? 15 : 44, box = small ? 76 : 116, bar = small ? 74 : 150;
+  const inX = i => cell / 2 + 4 + (i === 1 || i === 3 ? shift : 0),   // right-hand pixels sit further right, as in the picture
+     nx = w - bar - box / 2 - (small ? 14 : 36), top = font + 12;
   const iy = i => top + cell / 2 + i * (h - top - cell - 4) / 4, ny = n => h * (n ? 0.775 : 0.265);
   const out = sums.map(activation), real = Core.guess(net, image);
   g.textAlign = 'center'; g.textBaseline = 'alphabetic'; F(font); g.fillStyle = SOFT; g.textAlign = 'left'; g.fillText(T.numbers, 2, font); g.textAlign = 'center';
-  const wires = [];
-  for (let n = 0; n < 2; n++) for (let i = 0; i < 5; i++) wires.push([inX + cell / 2, iy(i), nx - box / 2, ny(n) + (i - 2) * box / 5.5, shown[n][i], n, i]);
-  for (const [x1, y1, x2, y2, v] of wires) {
-    g.strokeStyle = v >= 0 ? PLUS : MINUS; g.setLineDash(v >= 0 ? [] : [12, 6]);
-    g.globalAlpha = 0.15 + 0.75 * Math.tanh(Math.abs(v) / 2); g.lineWidth = 1 + (small ? 9 : 14) * Math.tanh(Math.abs(v) / 6);
-    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  // Each connection: input -> "x weight" -> result. Before the x the line shows the weight, after it the result.
+  const wires = [], from = inX(1) + cell / 2, to = nx - box / 2, times = small ? PHONE : [0.19, 0.57];
+  for (let n = 0; n < 2; n++) for (let i = 0; i < 5; i++) {
+    const x1 = inX(i) + cell / 2, y1 = iy(i), y2 = ny(n) + (i - 2) * box / 5.5, xm = from + (to - from) * times[n] + (i % 2 ? (small ? 12 : 56) : 0);
+    const v = shown[n][i], input = i < 4 ? image[i] : 1;
+    wires.push({ x1, y1, x2: to, y2, xm, ym: y1 + (y2 - y1) * (xm - x1) / (to - x1), v, input, result: v * input, n, i });
   }
+  const line = (x1, y1, x2, y2, v) => {
+    const none = Math.abs(v) < 0.05;
+    g.strokeStyle = none ? '#b4bcc7' : v > 0 ? PLUS : MINUS; g.setLineDash(v < 0 && !none ? [12, 6] : []);
+    g.globalAlpha = none ? 0.7 : 0.25 + 0.65 * Math.tanh(Math.abs(v) / 2); g.lineWidth = 1 + (small ? 9 : 14) * Math.tanh(Math.abs(v) / 6);
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  };
+  for (const c of wires) { line(c.x1, c.y1, c.xm, c.ym, c.v); line(c.xm, c.ym, c.x2, c.y2, c.result); }   // the bias has no input, so both parts are equal
   g.globalAlpha = 1; g.setLineDash([]);
-  if (flow) for (const [x1, y1, x2, y2, , n, i] of wires) {
-    const k = flow.dir > 0 ? flow.k : 1 - flow.k, r = 2 + (small ? 7 : 11) * flow.size[n][i];
-    g.beginPath(); g.arc(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, r, 0, 7);
-    g.fillStyle = flow.dir > 0 ? INK : RED; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+  if (flow) for (const c of wires) {
+    const x = c.x1 + (c.x2 - c.x1) * (flow.dir > 0 ? flow.k : 1 - flow.k), y = c.y1 + (c.y2 - c.y1) * (x - c.x1) / (c.x2 - c.x1);
+    // forwards: the input travels to the x and leaves it as the result; backwards: the share of the error
+    const after = c.i === 4 || x > c.xm, size = flow.dir < 0 ? flow.size[c.n][c.i] : after ? Math.min(1.3, Math.abs(c.result) / 5) : c.input;
+    if (flow.dir > 0 && size < 0.02) continue;
+    g.beginPath(); g.arc(x, y, 2 + (small ? 7 : 11) * size, 0, 7);
+    g.fillStyle = flow.dir < 0 ? ERROR : !after ? INK : c.result > 0 ? PLUS : MINUS; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
   }
   g.textBaseline = 'middle';
+  // the multipliers: one per pixel and neuron, arranged like the picture; tapping changes them in chapter 1
+  F(small ? 11 : 16, 700);
+  for (const c of wires) {
+    if (c.i === 4) continue;
+    const t = `×${small ? '' : ' '}${signed(c.v).replace('+', '')}`, strength = Math.tanh(Math.abs(c.v) / 3);
+    const tw = g.measureText(t).width + (small ? 7 : 16), th = small ? 20 : 28, x = c.xm - tw / 2, y = c.ym - th / 2;
+    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(x, y, tw, th, 8); g.fill();
+    g.globalAlpha = strength; g.fillStyle = c.v >= 0 ? PLUS : MINUS; g.fill(); g.globalAlpha = 1;
+    g.lineWidth = 2; g.strokeStyle = Math.abs(c.v) < 0.05 ? '#7b8694' : INK; g.stroke();
+    g.fillStyle = c.v > 0 && strength > 0.55 ? '#fff' : INK; g.fillText(t, c.xm, c.ym + 1);
+    const at = `left:${(x - 2).toFixed(1)}px;top:${(y - 2).toFixed(1)}px;width:${(tw + 4).toFixed(1)}px;height:${th + 4}px`, hit = cellButtons[c.n * 4 + c.i];
+    if (hit.at !== at) { hit.at = at; hit.style.cssText = at; }
+  }
   for (let i = 0; i < 4; i++) {
     g.fillStyle = shade(image[i]); g.strokeStyle = INK; g.lineWidth = 2;
-    g.beginPath(); g.roundRect(inX - cell / 2, iy(i) - cell / 2, cell, cell, 8); g.fill(); g.stroke();
-    g.fillStyle = image[i] > 0.5 ? '#111' : '#fff'; F(font, 700); g.fillText(brightness(image[i]), inX, iy(i) + 1);
+    g.beginPath(); g.roundRect(inX(i) - cell / 2, iy(i) - cell / 2, cell, cell, 8); g.fill(); g.stroke();
+    g.fillStyle = image[i] > 0.5 ? '#111' : '#fff'; F(font, 700); g.fillText(brightness(image[i]), inX(i), iy(i) + 1);
   }
   // the bias: a fifth input that is always on
-  g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.arc(inX, iy(4) + 1, cell / 2, 0, 7); g.fill(); g.stroke();
-  g.fillStyle = INK; F(small ? 13 : 17, 700); g.fillText('Bias', inX, iy(4) + 2);
+  g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.arc(inX(4), iy(4) + 1, cell / 2, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = INK; F(small ? 12 : 17, 700); g.fillText('Bias', inX(4), iy(4) + 2);
   const names = chapter === 'learn' ? ['tl', 'bl'] : hand.map(Core.name);
   for (let n = 0; n < 2; n++) {
     const x = nx - box / 2, y = ny(n) - box / 2, half = box / 2;
-    // the neuron: its four weights, laid out like the picture
+    // the neuron: what arrives from each pixel (input x weight), laid out like the picture
     g.save(); g.beginPath(); g.roundRect(x, y, box, box, 14); g.clip(); g.fillStyle = '#fff'; g.fillRect(x, y, box, box);
     for (let i = 0; i < 4; i++) {
-      const v = shown[n][i], s = Math.tanh(Math.abs(v) / 3), cx = x + (i % 2) * half, cy = y + (i >> 1) * half;
+      const v = shown[n][i] * image[i], s = Math.tanh(Math.abs(v) / 3), cx = x + (i % 2) * half, cy = y + (i >> 1) * half;
       g.globalAlpha = s; g.fillStyle = v >= 0 ? PLUS : MINUS; g.fillRect(cx, cy, half, half); g.globalAlpha = 1;
-      const at = `left:${cx}px;top:${cy}px;width:${half}px;height:${half}px`, hit = cellButtons[n * 4 + i];
-      if (hit.at !== at) { hit.at = at; hit.style.cssText = at; }
-      g.fillStyle = Math.abs(v) < 0.05 ? '#6b7684' : s > 0.55 ? '#fff' : INK; F(half * 0.36, 700); g.fillText(signed(v), cx + half / 2, cy + half / 2);
+      g.fillStyle = Math.abs(v) < 0.05 ? '#6b7684' : v > 0 && s > 0.55 ? '#fff' : INK; F(half * 0.36, 700); g.fillText(signed(v), cx + half / 2, cy + half / 2);
     }
     g.restore();
     g.strokeStyle = INK; g.lineWidth = out[n] > 0.5 ? 5 : 2; g.beginPath(); g.roundRect(x, y, box, box, 14); g.stroke();
@@ -504,9 +533,9 @@ function drawNet() {
     const sx = X(b), sy = py + ph;
     g.strokeStyle = sums[n] >= b ? PLUS : MINUS; g.lineWidth = small ? 4 : 6; g.beginPath(); g.moveTo(sx, sy); g.lineTo(dx, sy); g.stroke();
     g.beginPath(); g.arc(sx, sy, small ? 4 : 5.5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
-    g.beginPath(); g.arc(dx, dy, small ? 6 : 8, 0, 7); g.fillStyle = '#e0a100'; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
+    g.beginPath(); g.arc(dx, dy, small ? 6 : 8, 0, 7); g.fillStyle = out[n] > 0.5 ? PLUS : MINUS; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
     if (target) {
-      const ok = (real[n] > 0.5) === !!target[n]; F(small ? 14 : 17, 700); g.fillStyle = ok ? '#0f6b46' : RED;
+      const ok = (real[n] > 0.5) === !!target[n]; F(small ? 14 : 17, 700); g.fillStyle = ok ? '#0f6b46' : BAD;
       g.fillText(`${ok ? '✓' : '✗'} → ${target[n] * 100}%`, bx, y + box + (small ? 14 : 16));
     } else {
       F(small ? 13 : 16, 700); g.fillStyle = INK; g.fillText(`${T.sum} ${signed(Core.sum(shown[n], image))}`, bx, y + box + (small ? 14 : 16));
