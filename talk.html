@@ -43,11 +43,6 @@ canvas { display: block; }
 #end .code { position: absolute; right: 3.4rem; top: 50%; transform: translateY(-50%); flex-direction: column; text-align: center; margin: 0; } #end .code svg { width: 13rem; height: 13rem; }
 #end .big { max-width: 34rem; }
 
-.verse { text-align: left; padding: 1.4rem 1.3rem; display: flex; flex-direction: column; gap: 1.3rem; min-height: 13rem; font-weight: 400; }
-.verse q { quotes: none; font: italic 1.45rem/1.5 Georgia, "Times New Roman", serif; }
-.verse b { margin-top: auto; font-size: 1.05rem; }
-.verse[aria-pressed="true"] { background: var(--card); color: var(--ink); border-color: var(--ink); box-shadow: 0 0 0 .15rem var(--ink); }
-.verse.human { background: #e3f3ec; border-color: var(--good); }
 
 #loop .track { position: relative; height: 8.4rem; margin: 1.4rem 0 0; }
 #loop .axis { position: absolute; left: 0; right: 0; top: 4.4rem; height: .35rem; background: var(--line); border-radius: 1rem; }
@@ -125,12 +120,7 @@ canvas { display: block; }
   <aside hidden>Die Maus lässt Neuronen aufleuchten. Begrüßung, dann: „Heute gibt es keine Formeln, aber Sie dürfen mitraten.“ Mit dem ersten Weiterschalten startet die Uhr. Der QR-Code führt zu den Demos und kommt am Schluss noch einmal.</aside>
 </section>
 
-<section id="verses" data-name="Mensch oder Maschine?" data-min="2">
-  <h2>Welchen Vers hat ein Mensch geschrieben?</h2>
-  <p class="sub">Einer ist über 100 Jahre alt. Die anderen beiden hat eine KI für diesen Vortrag geschrieben.</p>
-  <div class="mid"><div class="three" id="verseBox"></div></div>
-  <aside hidden>Vorlesen, Hände heben lassen, die Mehrheit anklicken. „Weiter“ löst auf. Kernsatz: Von außen sieht man es nicht mehr. Deshalb schauen wir jetzt hinein.</aside>
-</section>
+<section class="demo" id="church" data-name="Was ist das?" data-min="2" data-src="church.html?lang=de" data-fit="720" data-wide="1180"><aside hidden>Warten, bis das Bild steht, und raten lassen: Was ist das? „Weiter“ baut die Kirche auf. Kurz drehen, dann „Dach“: Die drei Pyramiden sieht man von der Straße aus nicht. „Weiter“ zeigt den Vergleich, den Balken langsam nach rechts und links ziehen. Dazu sagen: Eine KI hat das aus öffentlichen Messdaten und Fotos gebaut, ohne je dort gewesen zu sein. Ehrlich bleiben: Umriss und Höhen sind gemessen, die Rückseite ist teilweise geschätzt. Überleitung: Wie kann eine Maschine so etwas? Deshalb schauen wir jetzt hinein.</aside></section>
 
 <section id="loop" data-name="Der rote Faden" data-min="0.5">
   <h2>Alles, was gleich kommt, ist dieses Spiel</h2>
@@ -292,22 +282,11 @@ let current = -1;
 const wait = ms => new Promise(ok => setTimeout(ok, calm ? 50 : ms));
 function make(tag, box, html = '', cls = '') { const e = document.createElement(tag); e.innerHTML = html; if (cls) e.className = cls; box.append(e); return e; }
 
-// ---------- verses ----------
+// ---------- church ----------
 {
-  const VERSES = [
-    ['Nebel legt sich auf das Feld,<br>leise wird die laute Welt.', 'KI'],
-    ['Am Fenster steht das letzte Licht<br>und findet seinen Schatten nicht.', 'KI'],
-    ['Über die Heide hallet mein Schritt;<br>Dumpf aus der Erde wandert es mit.', 'Theodor Storm'],
-  ];
-  let open = false, choice = -1;
-  const cards = VERSES.map(([v], i) => { const b = make('button', $('verseBox'), `<q>${v}</q><b></b>`, 'verse'); b.onclick = () => { if (!open) { choice = i; draw(); } }; return b; });
-  function draw() {
-    cards.forEach((b, i) => {
-      b.setAttribute('aria-pressed', choice === i); b.classList.toggle('human', open && i === 2);
-      b.lastChild.textContent = open ? VERSES[i][1] + (choice === i ? (i === 2 ? ' ✓ richtig getippt' : ' ✗ Ihr Tipp') : '') : choice === i ? 'Tipp der Mehrheit' : 'Vers ' + 'ABC'[i];
-    });
-  }
-  draw(); Slide.verses = { next() { if (open) return false; open = true; draw(); return true; } };
+  let step = 0; const tell = n => { step = n; document.querySelector('#church iframe')?.contentWindow.postMessage({ step: n }, '*'); };
+  addEventListener('message', e => { if (e.source === document.querySelector('#church iframe')?.contentWindow && Number.isInteger(e.data?.step)) step = e.data.step; });
+  Slide.church = { enter() { tell(0); }, next() { if (step > 1) return false; tell(step + 1); return true; } };
 }
 
 // ---------- guess, compare, adjust ----------
