@@ -108,8 +108,8 @@ const GROUPS = [
   ]],
 ];
 const TEXT = {
-  de: { title: 'Links zum Weiterlesen', license: 'Folien und Lektionen: © 2026 Christof Petig, Lizenz', others: 'Sie dürfen sie verwenden, verändern und weitergeben, mit Namensnennung und unter derselben Lizenz. Zitate und verlinkte Seiten gehören ihren jeweiligen Urhebern.', hello: ['Alles zum Nachlesen und Ausprobieren.', 'Die Kürzel zeigen die Sprache der Seite: DE ist Deutsch, EN ist Englisch.'] },
-  en: { title: 'Links for further reading', license: 'Slides and lessons: © 2026 Christof Petig, licensed under', others: 'You may use, change and share them, with attribution and under the same licence. Quotations and linked pages belong to their respective authors.', hello: ['Everything to read up on and try out.', 'The tags show the language of each page: DE is German, EN is English.'] },
+  de: { title: 'Links zum Weiterlesen', license: 'Folien und Lektionen: © 2026 Christof Petig, Lizenz', others: 'Sie dürfen sie verwenden, verändern und weitergeben, mit Namensnennung und unter derselben Lizenz. Zitate und verlinkte Seiten gehören ihren jeweiligen Urhebern. Die Folien und die Lektionen 4 bis 7 sind mit Hilfe von Claude Opus 5.6 (Anthropic) entstanden.', hello: ['Alles zum Nachlesen und Ausprobieren.', 'Die Kürzel zeigen die Sprache der Seite: DE ist Deutsch, EN ist Englisch.'] },
+  en: { title: 'Links for further reading', license: 'Slides and lessons: © 2026 Christof Petig, licensed under', others: 'You may use, change and share them, with attribution and under the same licence. Quotations and linked pages belong to their respective authors. The slides and lessons 4 to 7 were created with the help of Claude Opus 5.6 (Anthropic).', hello: ['Everything to read up on and try out.', 'The tags show the language of each page: DE is German, EN is English.'] },
 };
 Page.start(TEXT, () => {
   const de = Page.lang === 'de'; $('cc').href = `https://creativecommons.org/licenses/by-sa/4.0/deed.${Page.lang}`;
