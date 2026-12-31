@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Links</title>
+<link rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">
 <link rel="stylesheet" href="common.css">
 <style>
 .say { min-height: 0; }
@@ -24,6 +25,7 @@
 <div class="app">
   <div id="top"></div>
   <main id="groups"></main>
+  <p class="hint"><span data-t="license"></span> <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" id="cc">CC BY-SA 4.0</a>. <span data-t="others"></span></p>
 </div>
 <script src="common.js"></script>
 <script>
@@ -106,11 +108,11 @@ const GROUPS = [
   ]],
 ];
 const TEXT = {
-  de: { title: 'Links zum Weiterlesen', hello: ['Alles zum Nachlesen und Ausprobieren.', 'Die Kürzel zeigen die Sprache der Seite: DE ist Deutsch, EN ist Englisch.'] },
-  en: { title: 'Links for further reading', hello: ['Everything to read up on and try out.', 'The tags show the language of each page: DE is German, EN is English.'] },
+  de: { title: 'Links zum Weiterlesen', license: 'Folien und Lektionen: © 2026 Christof Petig, Lizenz', others: 'Sie dürfen sie verwenden, verändern und weitergeben, mit Namensnennung und unter derselben Lizenz. Zitate und verlinkte Seiten gehören ihren jeweiligen Urhebern.', hello: ['Alles zum Nachlesen und Ausprobieren.', 'Die Kürzel zeigen die Sprache der Seite: DE ist Deutsch, EN ist Englisch.'] },
+  en: { title: 'Links for further reading', license: 'Slides and lessons: © 2026 Christof Petig, licensed under', others: 'You may use, change and share them, with attribution and under the same licence. Quotations and linked pages belong to their respective authors.', hello: ['Everything to read up on and try out.', 'The tags show the language of each page: DE is German, EN is English.'] },
 };
 Page.start(TEXT, () => {
-  const de = Page.lang === 'de';
+  const de = Page.lang === 'de'; $('cc').href = `https://creativecommons.org/licenses/by-sa/4.0/deed.${Page.lang}`;
   $('groups').replaceChildren(...GROUPS.map(([g, e, list]) => {
     const s = document.createElement('section'), h = document.createElement('h2'), ul = document.createElement('ul'); h.textContent = de ? g : e;
     list.forEach(([url, lang, t1, n1, t2, n2]) => {
