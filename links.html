@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Links</title>
+<link rel="stylesheet" href="common.css">
+<style>
+.say { min-height: 0; }
+#groups { columns: 2; column-gap: 34px; margin-top: 18px; }
+#groups section { break-inside: avoid; margin-bottom: 26px; }
+#groups h2 { font-size: 23px; margin-bottom: 4px; }
+#groups ul { list-style: none; margin: 0; padding: 0; }
+#groups li { padding: 9px 0; border-top: 1px solid var(--line); }
+#groups a { color: #1a57a3; font-weight: 600; overflow-wrap: anywhere; }
+#groups a:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+#groups small { font-size: 14px; color: var(--soft); border: 1px solid #aeb7c2; border-radius: 5px; padding: 0 5px; margin-left: 6px; }
+#groups span { display: block; color: var(--soft); font-size: 16px; }
+@media (max-width: 820px) { #groups { columns: 1; } }
+</style>
+<script src="embed.js"></script>
+</head>
+<body>
+<div class="app">
+  <div id="top"></div>
+  <main id="groups"></main>
+</div>
+<script src="common.js"></script>
+<script>
+// [address, language of the page, German title, German note, English title, English note]
+const GROUPS = [
+  ['Selbst ausprobieren', 'Try it yourself', [
+    ['talk.html', 'de', 'Die Folien zu diesem Vortrag', 'Alle Folien mit den Live-Demos', 'The slides of this talk', 'All slides with the live demos'],
+    ['https://quickdraw.withgoogle.com/', 'de', 'Quick, Draw!', 'Zeichnen, und die KI rät, was es sein soll', 'Quick, Draw!', 'Draw, and the AI guesses what it is'],
+    ['https://teachablemachine.withgoogle.com/', 'de', 'Teachable Machine', 'Mit der eigenen Kamera eine Bilderkennung trainieren, ohne Programmieren', 'Teachable Machine', 'Train an image recogniser with your own camera, no programming'],
+    ['https://playground.tensorflow.org/', 'en', 'TensorFlow Playground', 'Der große Bruder von Lektion 3', 'TensorFlow Playground', 'The big brother of lesson 3'],
+    ['https://thispersondoesnotexist.com/', 'en', 'This Person Does Not Exist', 'Bei jedem Laden ein erfundenes Gesicht', 'This Person Does Not Exist', 'An invented face on every visit'],
+  ]],
+  ['Neuronale Netze', 'Neural networks', [
+    ['https://www.youtube.com/watch?v=aircAruvnKk', 'en', '3Blue1Brown: But what is a neural network?', 'Sehr anschauliches Video', '3Blue1Brown: But what is a neural network?', 'A very vivid video'],
+    ['https://www.3blue1brown.com/?topic=neural-networks', 'en', '3Blue1Brown: die ganze Reihe', 'Vom Neuron bis zum Sprachmodell', '3Blue1Brown: the whole series', 'From the neuron to the language model'],
+    ['https://www.elementsofai.de/', 'de', 'Elements of AI', 'Kostenloser Grundkurs ohne Vorkenntnisse', 'Elements of AI', 'Free introductory course (German edition)'],
+    ['https://ki-campus.org/', 'de', 'KI-Campus', 'Kostenlose Kurse und Videos', 'KI-Campus', 'Free courses and videos in German'],
+  ]],
+  ['Bilder erkennen', 'Recognising pictures', [
+    ['https://distill.pub/2019/activation-atlas/', 'en', 'Activation Atlas', 'Eine Landkarte dessen, was ein Netz in Bildern sieht', 'Activation Atlas', 'A map of what a network sees in pictures'],
+    ['https://de.wikipedia.org/wiki/ImageNet', 'de', 'ImageNet', 'Die Bildersammlung hinter dem Durchbruch', 'ImageNet', 'The picture collection behind the breakthrough'],
+    ['https://papers.nips.cc/paper_files/paper/2012/hash/c399862d3b9d6b76c8436e924a68c45b-Abstract.html', 'en', 'AlexNet, 2012', 'Die Originalarbeit zum Durchbruch', 'AlexNet, 2012', 'The original paper of the breakthrough'],
+    ['https://arxiv.org/abs/1409.0575', 'en', 'Der ImageNet-Wettbewerb', 'Quelle der Fehlerquoten 2010 bis 2014 und des Menschenwerts', 'The ImageNet challenge', 'Source of the error rates 2010 to 2014 and the human figure'],
+    ['https://arxiv.org/abs/1512.03385', 'en', 'ResNet, 2015', 'Quelle der 3,6 Prozent', 'ResNet, 2015', 'Source of the 3.6 percent'],
+  ]],
+  ['Bilder erfinden', 'Inventing pictures', [
+    ['https://poloclub.github.io/ganlab/', 'en', 'GAN Lab', 'Fälscher und Detektiv zum Zuschauen, mit Punkten', 'GAN Lab', 'Watch forger and detective at work, with dots'],
+    ['https://arxiv.org/abs/1406.2661', 'en', 'Die erste GAN-Arbeit, 2014', 'Hier beginnt der Wettstreit', 'The first GAN paper, 2014', 'Where the contest began'],
+    ['https://poloclub.github.io/diffusion-explainer/', 'en', 'Diffusion Explainer', 'Schritt für Schritt vom Rauschen zum Bild', 'Diffusion Explainer', 'From noise to picture, step by step'],
+    ['https://towardsdatascience.com/a-visual-guide-to-how-diffusion-models-work/', 'en', 'Diffusionsmodelle in Bildern', 'Ausführlicher Artikel', 'A visual guide to diffusion models', 'In-depth article'],
+  ]],
+  ['Sprachmodelle', 'Language models', [
+    ['https://www.jonathanlhuang.com/llms/', 'en', 'Jonathan Huang: How LLMs work', 'Ausgezeichnete Erklärung, Vorbild für „Die Hauptstadt von Frankreich ist …“', 'Jonathan Huang: How LLMs work', 'Excellent explanation, the model for “The capital of France is …”'],
+    ['https://poloclub.github.io/transformer-explainer/', 'en', 'Transformer Explainer', 'Ein echtes kleines Sprachmodell im Browser, mit echten Prozenten', 'Transformer Explainer', 'A real small language model in the browser, with real percentages'],
+    ['https://bbycroft.net/llm', 'en', 'LLM Visualization', 'Ein Sprachmodell in 3D zum Durchfliegen', 'LLM Visualization', 'Fly through a language model in 3D'],
+    ['https://platform.openai.com/tokenizer', 'en', 'Tokenizer', 'Zeigt, wie Text in Wortteile zerlegt wird', 'Tokenizer', 'Shows how text is split into parts of words'],
+    ['https://jalammar.github.io/illustrated-transformer/', 'en', 'The Illustrated Transformer', 'Für alle, die es genauer wissen wollen', 'The Illustrated Transformer', 'For those who want more detail'],
+    ['https://arxiv.org/abs/1706.03762', 'en', 'Attention Is All You Need, 2017', 'Die Originalarbeit zur „Aufmerksamkeit“', 'Attention Is All You Need, 2017', 'The original paper'],
+    ['https://arxiv.org/abs/2005.14165', 'en', 'GPT-3, 2020', 'Quelle der 175 Milliarden Gewichte', 'GPT-3, 2020', 'Source of the 175 billion weights'],
+    ['https://arxiv.org/abs/2203.02155', 'en', 'InstructGPT, 2022', 'Wie menschliche Urteile einen Assistenten formen', 'InstructGPT, 2022', 'How human ratings shape an assistant'],
+  ]],
+  ['KI auf dem eigenen Rechner', 'AI on your own computer', [
+    ['https://lmstudio.ai/', 'en', 'LM Studio', 'Das Programm aus der Live-Vorführung', 'LM Studio', 'The program from the live demo'],
+    ['https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF', 'en', 'Qwen4-35B-A3B', 'Das gezeigte Modell zum Herunterladen', 'Qwen4-35B-A3B', 'The model shown, for download'],
+    ['https://unsloth.ai/docs/models/qwen4', 'en', 'Anleitung zu Qwen4', 'Welche Fassung zu welchem Rechner passt', 'Guide to Qwen4', 'Which version suits which computer'],
+    ['https://ollama.com/', 'en', 'Ollama', 'Eine Alternative zu LM Studio', 'Ollama', 'An alternative to LM Studio'],
+    ['https://huggingface.co/', 'en', 'Hugging Face', 'Die größte Sammlung offener Modelle', 'Hugging Face', 'The largest collection of open models'],
+    ['https://www.microsoft.com/en-us/corporate-responsibility/topics/open-weight/', 'en', 'Offener Brief für offene Modelle', 'Von vielen Firmen unterzeichnet, Juli 2026', 'Open letter in favour of open models', 'Signed by many companies, July 2026'],
+  ]],
+  ['Vertrauen und Prüfen', 'Trust and checking', [
+    ['https://pulseengine.eu/', 'en', 'PulseEngine', 'KI schreibt den Code, Maschinen prüfen ihn', 'PulseEngine', 'AI writes the code, machines check it'],
+    ['https://pulseengine.eu/blog/i-decide-the-factory-checks/', 'en', 'I decide, the factory checks', 'Wie das im Alltag aussieht', 'I decide, the factory checks', 'What this looks like day to day'],
+    ['https://pulseengine.eu/ai-policy/', 'en', 'Regeln für die Arbeit mit KI', 'Eine Ausgabe ist eine Behauptung, bis etwas sie geprüft hat', 'Rules for working with AI', 'Output is a claim until something has checked it'],
+    ['https://www.tagesschau.de/ausland/amerika/openai-kuenstliche-intelligenz-100.html', 'de', 'OpenAI veröffentlicht weitere KI-Zwischenfälle', 'tagesschau.de, 17.9.2026', 'OpenAI publishes further AI incidents', 'tagesschau.de, 17 September 2026'],
+    ['https://www.tagesschau.de/wissen/technologie/ki-risiken-forscher-100.html', 'de', 'Risiken ernst nehmen, aber nicht dramatisieren', 'Deutsche Forscher ordnen ein, tagesschau.de, 17.9.2026', 'Take risks seriously, but do not dramatise', 'German researchers comment, tagesschau.de, 17 September 2026'],
+  ]],
+  ['Sicher im Alltag', 'Safe in everyday life', [
+    ['https://www.verbraucherzentrale.sh/pressemitteilungen/ki-am-telefon-warum-familien-an-weihnachten-ein-codewort-vereinbaren-sollten-128152', 'de', 'Warum Familien ein Codewort brauchen', 'Verbraucherzentrale Schleswig-Holstein', 'Why families need a code word', 'Consumer advice centre Schleswig-Holstein'],
+    ['https://www.polizei-beratung.de/aktuelles/detailansicht/betrug-mit-hilfe-von-kuenstlicher-intelligenz/', 'de', 'Betrug mit Hilfe von KI', 'Rat der Polizei', 'Fraud with the help of AI', 'Advice from the German police'],
+    ['https://www.bsi.bund.de/DE/Themen/Verbraucherinnen-und-Verbraucher/verbraucherinnen-und-verbraucher_node.html', 'de', 'BSI für Verbraucher', 'Verständliche Tipps zur Computersicherheit', 'BSI for consumers', 'Plain advice on computer security'],
+  ]],
+  ['Arbeit und Energie', 'Jobs and energy', [
+    ['https://doku.iab.de/forschungsbericht/2025/fb2325.pdf', 'de', 'IAB: KI und Arbeitsplätze in Deutschland', 'Quelle der 800.000 Stellen (PDF)', 'IAB: AI and jobs in Germany', 'Source of the 800,000 jobs (PDF)'],
+    ['https://www.weforum.org/publications/the-future-of-jobs-report-2025/', 'en', 'Future of Jobs Report 2025', 'Der weltweite Blick bis 2030', 'Future of Jobs Report 2025', 'The global view up to 2030'],
+    ['https://www.iea.org/reports/key-questions-on-energy-and-ai/executive-summary', 'en', 'Internationale Energieagentur: KI und Energie', 'Quelle des Stromverbrauchs der Rechenzentren', 'International Energy Agency: AI and energy', 'Source of the data centre figures'],
+    ['https://www.bdew.de/media/documents/20260728_D_Stromerzeugung1991_2025.pdf', 'de', 'BDEW: Strom in Deutschland', 'Zum Vergleich (PDF)', 'BDEW: Electricity in Germany', 'For comparison (PDF)'],
+  ]],
+  ['Navier-Stokes: KI und Mathematik', 'Navier-Stokes: AI and mathematics', [
+    ['https://www.science.org/content/article/how-ai-math-breakthrough-ignited-controversy', 'en', 'Science: Durchbruch und Streit', 'Bericht vom Tag der Meldung', 'Science: breakthrough and controversy', 'Report from the day of the announcement'],
+    ['https://www.quantamagazine.org/ai-has-solved-one-of-maths-1-million-millennium-prize-problems-20260908/', 'en', 'Quanta: das Rätsel erklärt', 'Für mathematisch Neugierige', 'Quanta: the puzzle explained', 'For the mathematically curious'],
+    ['https://www.npr.org/2026/09/22/nx-s1-5968588/openai-navier-stokes-problem-mathematicians-learn-little', 'en', 'NPR: Was haben wir gelernt?', 'Bisher wenig, sagen Fachleute', 'NPR: What did we learn?', 'Little so far, experts say'],
+    ['https://www.scientificamerican.com/article/did-openai-solve-the-wrong-navier-stokes-problem/', 'en', 'Scientific American: das falsche Rätsel?', 'Die Zweifel', 'Scientific American: the wrong problem?', 'The doubts'],
+  ]],
+  ['Die Enzyklika', 'The encyclical', [
+    ['https://www.vatican.va/content/leo-xiv/de/encyclicals/documents/20260515-magnifica-humanitas.pdf', 'de', 'Magnifica Humanitas', 'Der vollständige Text auf Deutsch (PDF)', 'Magnifica Humanitas', 'The full text in German (PDF)'],
+    ['https://www.zdfheute.de/panorama/papst-leo-enzyklika-magnifica-humanitas-ki-100.html', 'de', 'ZDFheute: KI muss allen dienen', 'Kurzer Überblick', 'ZDFheute: AI must serve everyone', 'Short overview'],
+  ]],
+  ['Und der Vers?', 'And the verse?', [
+    ['https://projekt-gutenberg.org/authors/theodor-storm/books/saemtliche-werke-erster-band-gedichte/chapter/115/', 'de', 'Theodor Storm: Über die Heide', 'Das ganze Gedicht', 'Theodor Storm: Über die Heide', 'The whole poem'],
+  ]],
+];
+const TEXT = {
+  de: { title: 'Links zum Weiterlesen', hello: ['Alles zum Nachlesen und Ausprobieren.', 'Die Kürzel zeigen die Sprache der Seite: DE ist Deutsch, EN ist Englisch.'] },
+  en: { title: 'Links for further reading', hello: ['Everything to read up on and try out.', 'The tags show the language of each page: DE is German, EN is English.'] },
+};
+Page.start(TEXT, () => {
+  const de = Page.lang === 'de';
+  $('groups').replaceChildren(...GROUPS.map(([g, e, list]) => {
+    const s = document.createElement('section'), h = document.createElement('h2'), ul = document.createElement('ul'); h.textContent = de ? g : e;
+    list.forEach(([url, lang, t1, n1, t2, n2]) => {
+      const li = document.createElement('li'), a = document.createElement('a'), tag = document.createElement('small'), note = document.createElement('span');
+      a.href = url; a.textContent = de ? t1 : t2; if (url.startsWith('http')) { a.target = '_blank'; a.rel = 'noopener'; }
+      tag.textContent = lang.toUpperCase(); note.textContent = de ? n1 : n2; li.append(a, tag, note); ul.append(li);
+    });
+    s.append(h, ul); return s;
+  }));
+});
+</script>
+</body>
+</html>

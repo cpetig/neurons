@@ -33,7 +33,7 @@ button[aria-pressed="true"], button.main { background: var(--accent); border-col
 .seg button:first-child { border-radius: 12px 0 0 12px; margin-left: 0; }
 .seg button:last-child { border-radius: 0 12px 12px 0; }
 .lang button { padding: 6px 12px; min-height: 44px; }
-.chapters { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; }
+.chapters { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
 .chapters a { color: var(--soft); font-weight: 600; text-decoration: none; padding: 6px 0; border-bottom: 4px solid transparent; }
 .chapters a:hover { border-color: var(--line); }
 .chapters a[aria-current] { color: var(--ink); border-color: var(--ink); }
@@ -85,6 +85,7 @@ canvas { display: block; width: 100%; }
   .main-actions button { flex: 1; padding: 9px 6px; }
 }
 </style>
+<script src="embed.js"></script>
 </head>
 <body>
 <div class="app">
@@ -96,7 +97,7 @@ canvas { display: block; width: 100%; }
     </div>
   </header>
 
-  <nav class="chapters"><a href="index.html" data-t="ch1"></a><a href="index.html#learn" data-t="ch2"></a><a href="dots.html" aria-current="page" data-t="ch3"></a></nav>
+  <nav class="chapters"><a href="index.html" data-t="ch1"></a><a href="index.html#learn" data-t="ch2"></a><a href="dots.html" aria-current="page" data-t="ch3"></a><a href="shapes.html" data-t="ch4"></a><a href="forger.html" data-t="ch5"></a><a href="words.html" data-t="ch6"></a><a href="report.html" data-t="ch7"></a><a href="links.html">Links</a></nav>
 
   <div class="say" id="say" aria-live="polite"><strong id="say1"></strong><span id="say2"></span></div>
 
@@ -244,6 +245,7 @@ const Core = (() => {
 const TEXT = {
   en: {
     ch1: '1. Neurons look', ch2: '2. Neurons learn', ch3: '3. More neurons',
+    ch4: '4. Recognising pictures', ch5: '5. Inventing pictures', ch6: '6. The next word', ch7: '7. The inspection report',
     title: 'How does a machine learn?', netTitle: 'The machine: small helpers, connected',
     picTitle: 'What it believes: blue or orange?', curveTitle: 'How far off it is, on average',
     plus: 'passes the colours on', minus: 'swaps the colours', thick: 'The numbers are the weights. Thicker = more influence',
@@ -281,6 +283,7 @@ const TEXT = {
   },
   de: {
     ch1: '1. Neuronen schauen', ch2: '2. Neuronen lernen', ch3: '3. Mehr Neuronen',
+    ch4: '4. Bilder erkennen', ch5: '5. Bilder erfinden', ch6: '6. Das nächste Wort', ch7: '7. Der Prüfbericht',
     title: 'Wie lernt eine Maschine?', netTitle: 'Die Maschine: kleine Helfer, verbunden',
     picTitle: 'Was sie glaubt: blau oder orange?', curveTitle: 'Wie weit sie im Schnitt danebenliegt',
     plus: 'gibt die Farben weiter', minus: 'vertauscht die Farben', thick: 'Die Zahlen sind die Gewichte. Dicker = mehr Einfluss',
@@ -630,6 +633,7 @@ function drawCurve() {
 }
 let before = performance.now();
 function frame(now) {
+  if ($('net').clientWidth < 240) { before = now; return requestAnimationFrame(frame); }      // hidden or not yet laid out inside the slides
   const dt = Math.max(0, Math.min(0.1, (now - before) / 1000)); before = now;
   if (training) trainFrame(dt, now);
   const k = 1 - Math.exp(-dt * 7);

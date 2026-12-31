@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How does a machine write?</title>
+<link rel="stylesheet" href="common.css">
+<style>
+.stage { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.desk { position: relative; padding: 120px 0 10px; }
+.desk svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+#line { display: flex; flex-wrap: wrap; gap: 34px 9px; align-items: center; }
+#line span { font-size: clamp(22px, 2.3vw, 34px); font-weight: 600; padding: 4px 10px; border-radius: 10px; background: var(--bg); }
+#line .new { background: #dcebfb; }
+#line .slot { border: 3px dashed var(--soft); background: none; min-width: 2.4em; text-align: center; color: var(--soft); }
+#line .mark { outline: 3px solid var(--orange); }
+.seg button { padding: 6px 14px; }
+#bars .rest { color: var(--soft); }
+</style>
+<script src="embed.js"></script>
+</head>
+<body>
+<div class="app">
+  <div id="top"></div>
+  <div class="controls">
+    <div class="seg" id="topics" role="group"></div>
+    <div class="seg" id="variants" role="group"></div>
+  </div>
+  <div class="controls">
+    <button id="next" class="main" data-t="next"></button>
+    <button id="auto"></button>
+    <button id="again" data-t="again"></button>
+    <div class="group"><span class="lbl" data-t="mood"></span><div class="seg" id="moods" role="group"></div></div>
+  </div>
+  <div class="stage">
+    <section class="card">
+      <h2 data-t="lineTitle"></h2>
+      <div class="desk" id="desk"><svg id="arcs" aria-hidden="true"></svg><div id="line"></div></div>
+      <p class="hint" id="arcHint"></p>
+    </section>
+    <section class="card">
+      <h2 data-t="barTitle"></h2>
+      <div id="bars"></div>
+      <p class="hint" data-t="madeUp"></p>
+    </section>
+  </div>
+</div>
+<script id="core">
+// Which word could come next? The shares in STORIES are invented examples, not the output of a real language model.
+const Core = (() => {
+  // Continuations are looked up by everything written so far, then by the last two words, then by the last word.
+  function options(story, written) {
+    for (const key of [written.join(' '), written.slice(-2).join(' '), written.slice(-1).join(' ')]) if (story.next[key]) return story.next[key];
+    return [['.', 0.92]];
+  }
+  const finished = written => /^[.?!]$/.test(written.at(-1) || '');
+  // Heat below 1 favours the most likely words even more, above 1 gives unlikely words a chance.
+  function shares(list, heat) {
+    const REST = 20, rest = Math.max(0, 1 - list.reduce((s, e) => s + e[1], 0));      // the rest is shared by many rare words
+    const bend = p => p ** (1 / heat), all = list.reduce((s, e) => s + bend(e[1]), 0) + REST * bend(rest / REST);
+    return { list: list.map(([w, p]) => [w, bend(p) / all]), rest: REST * bend(rest / REST) / all };
+  }
+  // Rolls the dice among the words that are shown.
+  function pick(list, rnd = Math.random) {
+    let r = rnd() * list.reduce((s, e) => s + e[1], 0);
+    for (const e of list) if ((r -= e[1]) < 0) return e;
+    return list.at(-1);
+  }
+  return { options, finished, shares, pick };
+})();
+// words: the beginning. look: how strongly each word counts. from: the word that looks around (otherwise the empty slot).
+const capital = (de, land, city) => de
+  ? { label: land, words: ['Die', 'Hauptstadt', 'von', land, 'ist'], look: [0.03, 0.38, 0.04, 0.5, 0.05],
+      next: { '': [[city, 0.9], ['eine', 0.05], ['schön', 0.02], ['bekannt', 0.01]], eine: [['Weltstadt', 0.5], ['Großstadt', 0.3], ['Reise', 0.12]], Reise: [['wert', 0.95]] } }
+  : { label: land, words: ['The', 'capital', 'of', land, 'is'], look: [0.03, 0.38, 0.04, 0.5, 0.05],
+      next: { '': [[city, 0.9], ['a', 0.05], ['beautiful', 0.02], ['famous', 0.01]], a: [['metropolis', 0.5], ['city', 0.3], ['must-see', 0.12]] } };
+const STORIES = {
+  de: {
+    fact: [capital(true, 'Frankreich', 'Paris'), capital(true, 'Deutschland', 'Berlin'), capital(true, 'Italien', 'Rom')],
+    sense: [
+      { label: 'sitzen', words: ['Ich', 'sitze', 'auf', 'der', 'Bank', 'und'], from: 4, look: [0.03, 0.6, 0.27, 0.05, 0, 0.05],
+        next: { '': [['warte', 0.3], ['lese', 0.26], ['genieße', 0.14], ['schaue', 0.1], ['esse', 0.07]], warte: [['auf', 0.6], ['.', 0.3]], 'warte auf': [['dich', 0.6], ['jemanden', 0.2]],
+          lese: [['ein', 0.5], ['die', 0.35]], 'lese ein': [['Buch', 0.93]], 'lese die': [['Zeitung', 0.94]], genieße: [['die', 0.8]], 'genieße die': [['Sonne', 0.7], ['Ruhe', 0.2]],
+          schaue: [['den', 0.5]], 'schaue den': [['Enten', 0.5], ['Kindern', 0.3]], Enten: [['zu', 0.95]], Kindern: [['zu', 0.95]], esse: [['ein', 0.8]], 'esse ein': [['Eis', 0.6], ['Brot', 0.3]] } },
+      { label: 'Geld', words: ['Ich', 'bringe', 'Geld', 'zur', 'Bank', 'und'], from: 4, look: [0.03, 0.17, 0.68, 0.07, 0, 0.05],
+        next: { '': [['zahle', 0.42], ['eröffne', 0.22], ['spreche', 0.1], ['warte', 0.06]], zahle: [['es', 0.88]], es: [['ein', 0.96]], eröffne: [['ein', 0.92]], 'eröffne ein': [['Konto', 0.9], ['Sparbuch', 0.05]],
+          spreche: [['mit', 0.8]], mit: [['der', 0.6]], der: [['Beraterin', 0.7]] } },
+    ],
+    guess: [{ label: '', words: ['Der', 'Bürgermeister', 'von', 'Krummwasserhausen', 'heißt'], look: [0.04, 0.5, 0.05, 0.31, 0.1],
+      next: { '': [['Thomas', 0.13], ['Michael', 0.11], ['Hans', 0.09], ['Peter', 0.08], ['Klaus', 0.07], ['Andreas', 0.06]],
+        ...Object.fromEntries(['Thomas', 'Michael', 'Hans', 'Peter', 'Klaus', 'Andreas'].map(n => [n, [['Müller', 0.1], ['Schmidt', 0.08], ['Weber', 0.07], ['Fischer', 0.06], ['Huber', 0.04]]])) } }],
+    chat: [
+      { label: 'nur vervollständigen', words: ['Wie', 'koche', 'ich', 'ein', 'Ei', '?'], look: [0.2, 0.25, 0.05, 0.05, 0.3, 0.15],
+        next: { '': [['Wie', 0.4], ['Diese', 0.18], ['Und', 0.12]], Wie: [['lange', 0.5], ['koche', 0.3]], 'Wie lange': [['kochen', 0.7]], 'lange kochen': [['Nudeln', 0.8]], Nudeln: [['?', 0.95]], 'Wie koche': [['ich', 0.95]], 'koche ich': [['Reis', 0.6], ['Nudeln', 0.3]], Reis: [['?', 0.95]],
+          Diese: [['Frage', 0.9]], Frage: [['stellen', 0.6]], stellen: [['sich', 0.95]], sich: [['viele', 0.9]], Und: [['wie', 0.6]], wie: [['schäle', 0.5]], schäle: [['ich', 0.9]], 'schäle ich': [['es', 0.9]], es: [['?', 0.95]] } },
+      { label: 'als Assistent trainiert', words: ['Wie', 'koche', 'ich', 'ein', 'Ei', '?'], look: [0.2, 0.25, 0.05, 0.05, 0.3, 0.15],
+        next: { '': [['Legen', 0.55], ['Kochen', 0.33]], Legen: [['Sie', 0.96]], Kochen: [['Sie', 0.96]], Sie: [['das', 0.7], ['es', 0.2]], das: [['Ei', 0.97]],
+          'Legen Sie das Ei': [['in', 0.95]], 'Legen Sie es': [['in', 0.95]], in: [['kochendes', 0.9]], kochendes: [['Wasser', 0.98]], 'Kochen Sie das Ei': [['acht', 0.4], ['sechs', 0.35]], 'Kochen Sie es': [['acht', 0.4], ['sechs', 0.35]], acht: [['Minuten', 0.97]], sechs: [['Minuten', 0.97]] } },
+    ],
+  },
+  en: {
+    fact: [capital(false, 'France', 'Paris'), capital(false, 'Germany', 'Berlin'), capital(false, 'Italy', 'Rome')],
+    sense: [
+      { label: 'river', words: ['We', 'swam', 'to', 'the', 'bank', 'and'], from: 4, look: [0.03, 0.72, 0.15, 0.05, 0, 0.05],
+        next: { '': [['climbed', 0.35], ['rested', 0.28], ['dried', 0.12], ['lay', 0.1]], climbed: [['out', 0.85]], rested: [['.', 0.6], ['there', 0.2]], dried: [['off', 0.9]], lay: [['down', 0.8]] } },
+      { label: 'money', words: ['We', 'took', 'cash', 'to', 'the', 'bank', 'and'], from: 5, look: [0.03, 0.15, 0.68, 0.05, 0.04, 0, 0.05],
+        next: { '': [['deposited', 0.45], ['opened', 0.22], ['waited', 0.08]], deposited: [['it', 0.9]], opened: [['an', 0.92]], an: [['account', 0.95]] } },
+    ],
+    guess: [{ label: '', words: ['The', 'mayor', 'of', 'Crookwaterbury', 'is', 'called'], look: [0.04, 0.48, 0.05, 0.3, 0.03, 0.1],
+      next: { '': [['John', 0.13], ['David', 0.11], ['Michael', 0.09], ['Sarah', 0.08], ['Peter', 0.07], ['Susan', 0.06]],
+        ...Object.fromEntries(['John', 'David', 'Michael', 'Sarah', 'Peter', 'Susan'].map(n => [n, [['Smith', 0.1], ['Jones', 0.08], ['Taylor', 0.07], ['Brown', 0.06], ['Wilson', 0.04]]])) } }],
+    chat: [
+      { label: 'just completing', words: ['How', 'do', 'I', 'boil', 'an', 'egg', '?'], look: [0.2, 0.03, 0.04, 0.28, 0.03, 0.3, 0.12],
+        next: { '': [['How', 0.45], ['Many', 0.18]], How: [['long', 0.6]], long: [['does', 0.8]], does: [['pasta', 0.6], ['rice', 0.3]], pasta: [['take', 0.95]], rice: [['take', 0.95]], take: [['?', 0.96]], Many: [['people', 0.9]], people: [['ask', 0.7]], ask: [['this', 0.9]] } },
+      { label: 'trained as an assistant', words: ['How', 'do', 'I', 'boil', 'an', 'egg', '?'], look: [0.2, 0.03, 0.04, 0.28, 0.03, 0.3, 0.12],
+        next: { '': [['Place', 0.55], ['Boil', 0.33]], Place: [['the', 0.7], ['it', 0.2]], Boil: [['the', 0.7], ['it', 0.2]], the: [['egg', 0.97]], 'Place the egg': [['in', 0.95]], 'Place it': [['in', 0.95]], in: [['boiling', 0.9]], boiling: [['water', 0.98]],
+          'Boil the egg': [['for', 0.95]], 'Boil it': [['for', 0.95]], for: [['eight', 0.4], ['six', 0.35]], eight: [['minutes', 0.97]], six: [['minutes', 0.97]] } },
+    ],
+  },
+};
+</script>
+<script src="common.js"></script>
+<script>
+const TEXT = {
+  de: {
+    title: 'Wie schreibt eine Maschine?', next: 'Nächstes Wort', auto: 'Satz fertig schreiben', stop: 'Anhalten', again: 'Von vorn', mood: 'Beim Würfeln:',
+    moods: ['vorsichtig', 'normal', 'wild'], topics: { fact: 'Wissen', sense: 'Bedeutung', guess: 'Erfinden', chat: 'Assistent' },
+    lineTitle: 'Der Text bisher', barTitle: 'Was kommt als Nächstes?', rest: 'viele andere', madeUp: 'Ausgedachte Zahlen zur Veranschaulichung. Echte Sprachmodelle verteilen die Prozente auf über 100.000 Wörter und Wortteile.',
+    arcs: 'Je dicker die Linie, desto stärker zählt dieses Wort für das nächste.', arcsBank: 'Das Wort „Bank“ schaut sich um: Je dicker die Linie, desto mehr trägt dieses Wort zu seiner Bedeutung bei.',
+    hello: ['Welches Wort kommt als Nächstes?', 'Mehr macht ein Sprachmodell nicht: Es verteilt Prozente und würfelt. Wechseln Sie das Land und beobachten Sie die Balken.'],
+    fact: ['Welches Wort kommt als Nächstes?', 'Mehr macht ein Sprachmodell nicht: Es verteilt Prozente und würfelt. Wechseln Sie das Land und beobachten Sie die Balken.'],
+    sense: ['Welche Bank ist gemeint?', 'Die anderen Wörter verraten es. Dieses Umschauen heißt „Attention“, Aufmerksamkeit.'],
+    guess: ['Diesen Ort gibt es nicht.', 'Kein Name ist wahrscheinlich, aber einer wird gewürfelt. Schreiben Sie den Satz fertig.'],
+    chat: ['Eine Frage ist auch nur ein Textanfang.', 'Erst weiteres Training mit Beispielen und Bewertungen von Menschen macht aus dem Vervollständiger einen Assistenten.'],
+    chosen: (w, p) => [`Gewürfelt: „${w}“, Chance ${p}.`, 'Das Wort wird angehängt. Dann beginnt alles von vorn, mit dem längeren Text.'],
+    end: ['Fertig, Wort für Wort.', 'Jedes Wort wurde einzeln gewürfelt. Noch einmal? Der Satz kann anders ausgehen.'],
+    endGuess: ['Klingt richtig, ist aber frei erfunden.', 'Das nennt man Halluzination: Wahrscheinlich ist nicht dasselbe wie wahr. Der Satz klingt genauso sicher wie der über Paris.'],
+    endRaw: ['Vervollständigt, aber nicht geantwortet.', 'Auf eine Frage folgt im Internet oft noch eine Frage. Wechseln Sie zu „als Assistent trainiert“.'],
+    endChat: ['Jetzt ist es eine Antwort.', 'Die Technik ist dieselbe: das nächste Wort. Nur die Prozente haben sich durch das Training verschoben.'],
+  },
+  en: {
+    title: 'How does a machine write?', next: 'Next word', auto: 'Finish the sentence', stop: 'Stop', again: 'Start over', mood: 'When rolling the dice:',
+    moods: ['careful', 'normal', 'wild'], topics: { fact: 'Knowing', sense: 'Meaning', guess: 'Inventing', chat: 'Assistant' },
+    lineTitle: 'The text so far', barTitle: 'What comes next?', rest: 'many others', madeUp: 'Invented numbers for illustration. Real language models share out the percentages among more than 100,000 words and parts of words.',
+    arcs: 'The thicker the line, the more this word counts for the next one.', arcsBank: 'The word “bank” looks around: the thicker the line, the more that word adds to its meaning.',
+    hello: ['Which word comes next?', 'That is all a language model does: it shares out percentages and rolls the dice. Switch the country and watch the bars.'],
+    fact: ['Which word comes next?', 'That is all a language model does: it shares out percentages and rolls the dice. Switch the country and watch the bars.'],
+    sense: ['Which bank is meant?', 'The other words give it away. This looking around is called “attention”.'],
+    guess: ['This town does not exist.', 'No name is likely, yet one gets rolled. Finish the sentence.'],
+    chat: ['A question is just the beginning of a text.', 'Only further training with examples and ratings by people turns the completer into an assistant.'],
+    chosen: (w, p) => [`Rolled: “${w}”, chance ${p}.`, 'The word is added. Then everything starts again, with the longer text.'],
+    end: ['Finished, word by word.', 'Each word was rolled separately. Once more? The sentence may end differently.'],
+    endGuess: ['Sounds right, but is entirely made up.', 'This is called a hallucination: likely is not the same as true. The sentence sounds just as certain as the one about Paris.'],
+    endRaw: ['Completed, but not answered.', 'On the internet, a question is often followed by another question. Switch to “trained as an assistant”.'],
+    endChat: ['Now it is an answer.', 'The technique is the same: the next word. Training has only shifted the percentages.'],
+  },
+};
+const HEAT = [0.35, 1, 2.5], TOPICS = ['fact', 'sense', 'guess', 'chat'];
+let topic = 'fact', variant = 0, heat = 1, written = [], timer = null, spoken = Page.lang;
+const story = () => STORIES[Page.lang][topic][variant];
+const now = () => Core.shares(Core.options(story(), written), HEAT[heat]);
+function choice(box, labels, active, choose) {
+  box.replaceChildren(...labels.map((l, i) => { const b = document.createElement('button'); b.textContent = l; b.setAttribute('aria-pressed', i === active); b.onclick = () => { choose(i); box.children[i]?.focus(); }; return b; }));
+}
+function stop() { clearInterval(timer); timer = null; }
+function open(t, v) { stop(); topic = t; variant = v; written = []; Page.say(t); render(); }
+function render() {
+  const T = Page.T();
+  if (spoken !== Page.lang) { spoken = Page.lang; stop(); written = []; Page.say(topic); }     // the sentences differ, so start again
+  const s = story(), end = Core.finished(written);
+  choice($('topics'), TOPICS.map(t => T.topics[t]), TOPICS.indexOf(topic), i => open(TOPICS[i], 0));
+  const variants = STORIES[Page.lang][topic];
+  $('variants').hidden = variants.length < 2;
+  choice($('variants'), variants.map(v => v.label), variant, i => open(topic, i));
+  choice($('moods'), T.moods, heat, i => { heat = i; render(); });
+  $('auto').textContent = timer ? T.stop : T.auto; $('next').disabled = end || !!timer; $('auto').disabled = end;
+  $('line').replaceChildren(...[...s.words, ...written, ...(end ? [] : ['?'])].map((w, i, all) => {
+    const e = document.createElement('span'); e.textContent = w;
+    if (i >= s.words.length) e.className = 'new';
+    if (!end && i === all.length - 1) e.className = 'slot';
+    if (i === s.from && !written.length) e.classList.add('mark');
+    return e;
+  }));
+  const { list, rest } = end ? { list: [], rest: 0 } : now();
+  bars($('bars'), end ? [] : [...list, [T.rest, rest]], '6.6em 1fr 3.6em');
+  if (!end) { const r = $('bars').lastChild; r.classList.remove('top'); [...$('bars').children].forEach((b, i) => b.classList.toggle('rest', i === list.length)); r.querySelector('i').style.background = '#b9c1cb'; }
+  drawArcs();
+}
+function drawArcs() {
+  const s = story(), box = $('desk').getBoundingClientRect(), spans = [...$('line').children], bank = s.from !== undefined && !written.length;
+  $('arcHint').textContent = written.length ? '\u00a0' : bank ? Page.T().arcsBank : Page.T().arcs;
+  if (written.length) { $('arcs').innerHTML = ''; return; }             // shown for the beginning only, where we know which words matter
+  const at = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2 - box.left, r.top - box.top - 3]; };
+  const [x0, y0] = at(bank ? spans[s.from] : spans.at(-1)), colour = bank ? '#eb6834' : '#2a78d6';
+  $('arcs').innerHTML = s.look.map((v, i) => {
+    if (i === s.from && bank || !v) return '';
+    const [x, y] = at(spans[i]), up = Math.min(y, y0) - 30 - Math.min(110, Math.abs(x - x0) * 0.28);
+    return `<path d="M${x0} ${y0}C${x0} ${up} ${x} ${up} ${x} ${y}" fill="none" stroke="${colour}" stroke-linecap="round" stroke-width="${1.5 + v * 20}" opacity="${0.3 + v * 0.7}"/>`;
+  }).join('');
+}
+function write() {
+  const [w, p] = Core.pick(now().list); written.push(w);
+  if (Core.finished(written)) { stop(); Page.say(topic === 'guess' ? 'endGuess' : topic === 'chat' ? (variant ? 'endChat' : 'endRaw') : 'end', [], topic === 'guess' || topic === 'chat' && !variant ? 'bad' : 'good'); }
+  else Page.say('chosen', [w, Page.percent(p)]);
+  render();
+}
+$('next').onclick = write;
+$('auto').onclick = () => { if (timer) stop(); else { timer = setInterval(write, 1100); write(); } render(); };
+$('again').onclick = () => open(topic, variant);
+addEventListener('resize', drawArcs);
+Page.start(TEXT, render);
+</script>
+</body>
+</html>

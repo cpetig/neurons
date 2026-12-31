@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How does a machine recognise pictures?</title>
+<link rel="stylesheet" href="common.css">
+<style>
+.stage { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1.15fr); }
+canvas { image-rendering: pixelated; border-radius: 8px; aspect-ratio: 1; }
+.pad { position: relative; max-width: 36vh; margin: 0 auto; }
+#pad { cursor: crosshair; touch-action: none; }
+#eye { position: absolute; border: 3px solid var(--orange); border-radius: 4px; pointer-events: none; }
+.maps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; max-width: 36vh; margin: 0 auto; }
+.maps figcaption { font-weight: 600; font-size: 16px; }
+.maps figure { margin: 0; }
+.kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.kinds button { padding: 5px 11px; min-height: 42px; font-size: 16px; }
+table { border-collapse: collapse; width: 100%; }
+td, th { text-align: left; padding: 7px 12px 7px 0; border-top: 1px solid var(--line); }
+thead th { border: 0; } tbody th { font-weight: 400; color: var(--soft); }
+.scale { margin-top: 14px; }
+</style>
+<script src="embed.js"></script>
+</head>
+<body>
+<div class="app">
+  <div id="top"></div>
+  <div class="controls">
+    <button id="train" class="main"></button>
+    <button id="scan" data-t="scan"></button>
+    <button id="reset" data-t="reset"></button>
+    <span class="lbl" id="score"></span>
+  </div>
+  <div class="stage">
+    <section class="card">
+      <h2 data-t="padTitle"></h2>
+      <div class="pad"><canvas id="pad" role="img"></canvas><div id="eye" hidden></div></div>
+      <div class="kinds" id="kinds"></div>
+      <p class="hint" data-t="padHint"></p>
+    </section>
+    <section class="card">
+      <h2 data-t="mapTitle"></h2>
+      <div class="maps" id="maps"></div>
+      <p class="hint" data-t="mapHint"></p>
+    </section>
+    <section class="card">
+      <h2 data-t="answerTitle"></h2>
+      <div id="bars"></div>
+      <p class="hint" data-t="answerHint"></p>
+    </section>
+  </div>
+  <section class="card scale">
+    <h2 data-t="scaleTitle"></h2>
+    <table><thead><tr><td></td><th data-t="ours"></th><th>ImageNet / AlexNet (2012)</th></tr></thead><tbody id="scale"></tbody></table>
+  </section>
+</div>
+<script src="net.js"></script>
+<script id="core">
+// Seeing and learning, without any drawing on the screen.
+// A picture is N × N brightness values from 0 (black) to 1 (white).
+const Core = (() => {
+  const N = 24, POOL = 4, G = N / POOL, HIDDEN = 24;
+  const KINDS = ['circle', 'triangle', 'square', 'house', 'cross', 'face'];
+  // Four neurons with 3 × 3 inputs, set by hand: each one looks for a stroke in one direction.
+  const LOOKS = [
+    [-1, -1, -1, 2, 2, 2, -1, -1, -1],
+    [-1, 2, -1, -1, 2, -1, -1, 2, -1],
+    [-1, -1, 2, -1, 2, -1, 2, -1, -1],
+    [2, -1, -1, -1, 2, -1, -1, -1, 2],
+  ];
+  // Strokes of each shape in a box from -1 to 1
+  const ring = (cx, cy, r, from = 0, to = 2 * Math.PI, n = 18) =>
+    Array.from({ length: n + 1 }, (_, i) => { const a = from + (to - from) * i / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+  const SHAPES = {
+    circle: () => [ring(0, 0, 1)],
+    triangle: r => [[[-1, 0.9], [r(0.5), -1], [1, 0.9], [-1, 0.9]]],
+    square: () => [[[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9], [-0.9, -0.9]]],
+    house: r => { const y = -0.1 + r(0.3), w = 0.8 + r(0.2); return [[[-w, y], [-w, 1], [w, 1], [w, y]], [[-1, y], [r(0.15), -1], [1, y], [-1, y]]]; },
+    cross: () => [[[-0.9, -0.9], [0.9, 0.9]], [[0.9, -0.9], [-0.9, 0.9]]],
+    face: r => { const e = 0.36 + r(0.08), y = -0.3 + r(0.1); return [ring(0, 0, 1), [[-e, y], [-e, y + 0.08]], [[e, y], [e, y + 0.08]], ring(0, 0.05 + r(0.08), 0.52, 0.15 * Math.PI, 0.85 * Math.PI, 8)]; },
+  };
+  // Draws one stroke piece into the picture with a soft pen.
+  function line(img, x0, y0, x1, y1, pen = 0.75) {
+    const dx = x1 - x0, dy = y1 - y0, len = dx * dx + dy * dy, m = pen + 1;
+    for (let y = Math.max(0, Math.floor(Math.min(y0, y1) - m)); y <= Math.min(N - 1, Math.ceil(Math.max(y0, y1) + m)); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(x0, x1) - m)); x <= Math.min(N - 1, Math.ceil(Math.max(x0, x1) + m)); x++) {
+        const k = len ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / len)) : 0;
+        const v = Math.max(0, Math.min(1, pen + 0.5 - Math.hypot(x - x0 - k * dx, y - y0 - k * dy)));
+        if (v > img[y * N + x]) img[y * N + x] = v;
+      }
+  }
+  // A shape drawn by a slightly shaky hand: other size, place, tilt and proportions every time.
+  function draw(kind, rnd = Math.random, wild = 1) {
+    const img = new Float64Array(N * N), r = s => (rnd() * 2 - 1) * s * wild;
+    const sx = 7.6 + r(2.6), sy = sx * (1 + r(0.2)), a = r(0.2), c = Math.cos(a), s = Math.sin(a);
+    const room = v => Math.max(0, N / 2 - 1.5 - v), cx = N / 2 - 0.5 + r(room(sx)), cy = N / 2 - 0.5 + r(room(sy));
+    const pen = 0.75 + r(0.3), lean = r(0.15);
+    for (const stroke of SHAPES[kind](r)) {
+      const pts = stroke.map(([x, y]) => { x += lean * y; return [cx + sx * (x * c - y * s) + r(0.45), cy + sy * (x * s + y * c) + r(0.45)]; });
+      for (let i = 1; i < pts.length; i++) line(img, ...pts[i - 1], ...pts[i], pen);
+    }
+    return img;
+  }
+  // Every one of the four neurons slides over the whole picture. The result is again a picture: where did it respond?
+  function look(img) {
+    return LOOKS.map(w => {
+      const map = new Float64Array(N * N);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        let z = 0;
+        for (let j = 0; j < 9; j++) {
+          const px = x + j % 3 - 1, py = y + (j / 3 | 0) - 1;
+          if (px >= 0 && py >= 0 && px < N && py < N) z += w[j] * img[py * N + px];
+        }
+        map[y * N + x] = Math.max(0, Math.min(1, z / 5));
+      }
+      return map;
+    });
+  }
+  // Roughly where did they respond? The strongest response in each field of 4 × 4 is enough.
+  function summary(maps) {
+    const f = new Float64Array(4 * G * G);
+    maps.forEach((map, m) => { for (let i = 0; i < N * N; i++) {
+      const k = m * G * G + ((i / N | 0) / POOL | 0) * G + ((i % N) / POOL | 0);
+      if (map[i] > f[k]) f[k] = map[i];
+    } });
+    return f;
+  }
+  const see = img => summary(look(img));
+  const examples = (n, rnd = Math.random) => Array.from({ length: n }, (_, i) => { const t = i % KINDS.length; return { t, f: see(draw(KINDS[t], rnd)) }; });
+  const init = (rnd = Math.random) => Net.make([4 * G * G, HIDDEN, KINDS.length], rnd);
+  function answer(net, f) {                 // one share per kind, together 100%
+    const v = Net.forward(net, f), z = v.at(-1), top = Math.max(...z), e = Array.from(z, a => Math.exp(a - top)), s = e.reduce((a, b) => a + b);
+    return { values: v, p: e.map(a => a / s) };
+  }
+  // Learns from a few examples at once.
+  function learn(net, batch, rate = 0.004) {
+    for (const { f, t } of batch) {
+      const { values, p } = answer(net, f);
+      Net.backward(net, values, p.map((v, i) => (v - (i === t)) / batch.length));
+    }
+    Net.step(net, rate, 0.9, 0.0002);
+  }
+  const right = (net, set) => set.filter(({ f, t }) => { const { p } = answer(net, f); return p.indexOf(Math.max(...p)) === t; }).length;
+  return { N, KINDS, LOOKS, line, draw, look, see, examples, init, answer, learn, right };
+})();
+</script>
+<script src="common.js"></script>
+<script>
+const TEXT = {
+  de: {
+    title: 'Wie erkennt eine Maschine Bilder?', train: 'Trainieren', pause: 'Pause', reset: 'Alles vergessen', scan: 'Zeigen, wie sie schaut', clear: 'Leeren',
+    padTitle: 'Das Bild: 24 × 24 Bildpunkte', padHint: 'Mit Maus oder Finger zeichnen. Oder ein Beispiel wählen, es sieht jedes Mal anders aus.',
+    mapTitle: 'Wo sind Striche?', looks: ['waagerecht', 'senkrecht', 'schräg /', 'schräg \\'],
+    mapHint: 'Vier Neuronen wandern über das Bild. Hell heißt: Hier ist ein Strich in meiner Richtung. Wir haben sie von Hand eingestellt; große Netze lernen auch das selbst.',
+    answerTitle: 'Was ist es?', answerHint: 'Diese Schicht lernt aus Beispielen. Sie verteilt immer genau 100 % auf ihre sechs Möglichkeiten.',
+    kinds: { circle: 'Kreis', triangle: 'Dreieck', square: 'Viereck', house: 'Haus', cross: 'Kreuz', face: 'Gesicht' },
+    score: (r, n) => `Neue Bilder richtig erkannt: ${r} von ${n}`,
+    hello: ['Sie sieht Striche, weiß aber noch nicht, was sie bedeuten.', 'Zeichnen Sie etwas: Sie rät nur. Dann „Trainieren“.'],
+    training: (r, n) => ['Tippen, vergleichen, anpassen.', `Sie übt mit 3.000 Beispielen. Von ${n} Bildern, die sie noch nie gesehen hat, erkennt sie ${r}.`],
+    paused: ['Pause.', 'Mit „Trainieren“ geht es weiter.'],
+    done: (r, n) => [`Gelernt! ${r} von ${n} neuen Bildern richtig.`, 'Niemand hat ihr erklärt, was ein Haus ist. Jetzt zeichnen Sie selbst eins.'],
+    scanning: ['Dasselbe kleine Neuron, an jeder Stelle.', 'Es sieht immer nur 3 × 3 Bildpunkte. Wo sein Strich ist, wird die Karte daneben hell.'],
+    seen: ['Aus Bildpunkten sind Striche geworden.', 'Aus Strichen werden Formen. Große Netze machen so weiter: Kanten, Muster, Augen, Hunde.'],
+    looks0: k => [`Sie rät: ${k}.`, 'Sie hat noch nichts gelernt, die Antwort ist Zufall.'],
+    sure: (k, p) => [`Sie sagt: ${k}, zu ${p}.`, 'Zeichnen Sie weiter und beobachten Sie, wann die Antwort kippt.'],
+    unsure: (k, p) => [`Vielleicht ${k}? Nur ${p}.`, 'Sie muss sich für eine der sechs Möglichkeiten entscheiden. „Keins davon“ hat sie nie gelernt.'],
+    empty: ['Ein leeres Bild.', 'Zeichnen Sie etwas Neues. Auch etwas, das sie gar nicht kennt?'],
+    scaleTitle: 'Vom Spielzeug zum Durchbruch', ours: 'Diese Maschine',
+    rows: w => [['Bild', '24 × 24, grau', '224 × 224, farbig'], ['Beispiele', '3.000 Zeichnungen', '1,2 Millionen Fotos'], ['Antworten', '6 Formen', '1.000 Arten, darunter über 100 Hunderassen'], ['Gelernte Gewichte', w, '60 Millionen']],
+  },
+  en: {
+    title: 'How does a machine recognise pictures?', train: 'Train', pause: 'Pause', reset: 'Forget everything', scan: 'Show how it looks', clear: 'Clear',
+    padTitle: 'The picture: 24 × 24 pixels', padHint: 'Draw with mouse or finger. Or pick an example, it looks different every time.',
+    mapTitle: 'Where are strokes?', looks: ['horizontal', 'vertical', 'slanted /', 'slanted \\'],
+    mapHint: 'Four neurons slide over the picture. Bright means: here is a stroke in my direction. We set them up by hand; large networks learn this too.',
+    answerTitle: 'What is it?', answerHint: 'This layer learns from examples. It always shares out exactly 100% among its six options.',
+    kinds: { circle: 'Circle', triangle: 'Triangle', square: 'Square', house: 'House', cross: 'Cross', face: 'Face' },
+    score: (r, n) => `New pictures recognised: ${r} of ${n}`,
+    hello: ['It sees strokes, but does not know what they mean.', 'Draw something: it only guesses. Then press “Train”.'],
+    training: (r, n) => ['Guess, compare, adjust.', `It practises with 3,000 examples. Of ${n} pictures it has never seen, it recognises ${r}.`],
+    paused: ['Paused.', 'Press “Train” to carry on.'],
+    done: (r, n) => [`Learned! ${r} of ${n} new pictures right.`, 'Nobody explained to it what a house is. Now draw one yourself.'],
+    scanning: ['The same small neuron, at every position.', 'It only ever sees 3 × 3 pixels. Where it finds its stroke, its map turns bright.'],
+    seen: ['Pixels have become strokes.', 'Strokes become shapes. Large networks carry on like this: edges, patterns, eyes, dogs.'],
+    looks0: k => [`It guesses: ${k}.`, 'It has not learned anything yet, the answer is chance.'],
+    sure: (k, p) => [`It says: ${k}, ${p}.`, 'Keep drawing and watch when the answer tips over.'],
+    unsure: (k, p) => [`Perhaps ${k}? Only ${p}.`, 'It has to settle for one of the six options. It never learned “none of these”.'],
+    empty: ['An empty picture.', 'Draw something new. Maybe something it does not know at all?'],
+    scaleTitle: 'From toy to breakthrough', ours: 'This machine',
+    rows: w => [['Picture', '24 × 24, grey', '224 × 224, colour'], ['Examples', '3,000 drawings', '1.2 million photos'], ['Answers', '6 shapes', '1,000 kinds, including over 100 dog breeds'], ['Learned weights', w, '60 million']],
+  },
+};
+const { N, KINDS } = Core, STEPS = 1200;
+const examples = Core.examples(3000), exam = Core.examples(300);      // the exam pictures are never used for learning
+let net, img = Core.draw('house', Math.random, 0.3), maps, steps, score, training = false, scan = null, pen = null, last = 0;
+
+const mapBoxes = Core.LOOKS.map(() => {
+  const f = document.createElement('figure'); f.innerHTML = '<canvas role="img"></canvas><figcaption></figcaption>'; $('maps').append(f); return f;
+});
+const buttons = [...KINDS, null].map(k => {
+  const b = document.createElement('button'); $('kinds').append(b);
+  b.onclick = () => { scan = null; img = k ? Core.draw(k) : new Float64Array(N * N); update(); comment(); };
+  return b;
+});
+const empty = () => !img.some(v => v > 0);
+function result() { const { p } = Core.answer(net, Core.see(img)); return { p, k: p.indexOf(Math.max(...p)) }; }
+function comment() {
+  if (training) return;
+  if (empty()) return Page.say('empty');
+  const { p, k } = result(), name = () => Page.T().kinds[KINDS[k]];
+  if (!steps) Page.say('looks0', [name]); else Page.say(p[k] > 0.7 ? 'sure' : 'unsure', [name, () => Page.percent(p[k])]);
+}
+function drawMaps() {
+  const upTo = scan === null ? N * N : scan;
+  mapBoxes.forEach((f, m) => paint(f.firstChild, N, i => i < upTo ? maps[m][i] : 0.12));
+  const e = $('eye'); e.hidden = scan === null;
+  if (scan !== null) { const s = 100 / N; e.style.left = `${(scan % N - 1) * s}%`; e.style.top = `${((scan / N | 0) - 1) * s}%`; e.style.width = e.style.height = `${3 * s}%`; }
+}
+function update() {
+  maps = Core.look(img); paint($('pad'), N, i => img[i]); drawMaps();
+  const T = Page.T(), { p } = result();
+  bars($('bars'), KINDS.map((k, i) => [T.kinds[k], empty() ? 0 : p[i]]), '5.2em 1fr 3.6em');
+}
+function render() {
+  const T = Page.T();
+  $('train').textContent = training ? T.pause : T.train;
+  buttons.forEach((b, i) => b.textContent = KINDS[i] ? T.kinds[KINDS[i]] : T.clear);
+  mapBoxes.forEach((f, i) => { f.lastChild.textContent = T.looks[i]; f.firstChild.setAttribute('aria-label', T.looks[i]); });
+  $('pad').setAttribute('aria-label', T.padTitle);
+  $('score').textContent = T.score(score, exam.length);
+  $('scale').innerHTML = T.rows(Page.number(Net.weights(net))).map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+  update();
+}
+function reset() { net = Core.init(); steps = 0; training = false; scan = null; score = Core.right(net, exam); }
+function frame(now) {
+  if (training && now - last > 30) {
+    last = now;
+    for (let i = 0; i < 4; i++, steps++) Core.learn(net, Array.from({ length: 24 }, () => examples[Math.random() * examples.length | 0]));
+    if (steps % 20 === 0) {
+      score = Core.right(net, exam);
+      if (steps % STEPS === 0) { training = false; Page.say('done', [score, exam.length], 'good'); } else Page.say('training', [score, exam.length]);
+      render();
+    } else update();
+  }
+  if (scan !== null) {
+    scan += calm ? 24 : 2;
+    if (scan >= N * N) { scan = null; Page.say('seen'); }
+    drawMaps();
+  }
+  requestAnimationFrame(frame);
+}
+$('train').onclick = () => { training = !training; scan = null; training ? Page.say('training', [score, exam.length]) : Page.say('paused'); render(); };
+$('reset').onclick = () => { reset(); Page.say('hello'); render(); };
+$('scan').onclick = () => {
+  training = false; if (empty()) img = Core.draw('house', Math.random, 0.3);
+  scan = 0; Page.say('scanning'); render();
+};
+const spot = e => { const r = $('pad').getBoundingClientRect(); return [(e.clientX - r.left) / r.width * N - 0.5, (e.clientY - r.top) / r.height * N - 0.5]; };
+$('pad').onpointerdown = e => { $('pad').setPointerCapture(e.pointerId); scan = null; pen = spot(e); Core.line(img, ...pen, ...pen); update(); };
+$('pad').onpointermove = e => { if (!pen) return; const to = spot(e); Core.line(img, ...pen, ...to); pen = to; update(); };
+$('pad').onpointerup = $('pad').onpointercancel = () => { if (pen) { pen = null; comment(); } };
+reset(); Page.start(TEXT, render); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

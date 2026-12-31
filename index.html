@@ -28,7 +28,7 @@ button[aria-pressed="true"], button.main { background: var(--ink); border-color:
 .seg button { border-radius: 0; margin-left: -2px; padding: 6px 12px; min-height: 44px; }
 .seg button:first-child { border-radius: 12px 0 0 12px; margin-left: 0; }
 .seg button:last-child { border-radius: 0 12px 12px 0; }
-.chapters { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; }
+.chapters { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
 .chapters a { color: var(--soft); font-weight: 600; text-decoration: none; padding: 6px 0; border-bottom: 4px solid transparent; }
 .chapters a:hover { border-color: var(--line); }
 .chapters a[aria-current] { color: var(--ink); border-color: var(--ink); }
@@ -94,6 +94,7 @@ canvas { display: block; width: 100%; }
   .dots i { width: 11px; height: 11px; }
 }
 </style>
+<script src="embed.js"></script>
 </head>
 <body>
 <div class="app">
@@ -104,7 +105,7 @@ canvas { display: block; width: 100%; }
       <button data-lang="en" lang="en" aria-label="English">EN</button>
     </div>
   </header>
-  <nav class="chapters"><a href="#look" data-t="ch1"></a><a href="#learn" data-t="ch2"></a><a href="dots.html" data-t="ch3"></a></nav>
+  <nav class="chapters"><a href="#look" data-t="ch1"></a><a href="#learn" data-t="ch2"></a><a href="dots.html" data-t="ch3"></a><a href="shapes.html" data-t="ch4"></a><a href="forger.html" data-t="ch5"></a><a href="words.html" data-t="ch6"></a><a href="report.html" data-t="ch7"></a><a href="links.html">Links</a></nav>
   <div class="say" id="say" aria-live="polite"><strong id="say1"></strong><span id="say2"></span></div>
 
   <div class="row actions" id="actions">
@@ -211,6 +212,7 @@ const Core = (() => {
 const TEXT = {
   en: {
     title: 'How does a machine learn?', ch1: '1. Neurons look', ch2: '2. Neurons learn', ch3: '3. More neurons',
+    ch4: '4. Recognising pictures', ch5: '5. Inventing pictures', ch6: '6. The next word', ch7: '7. The inspection report',
     imageTitle: 'The picture: 4 pixels', tap: 'Tap a pixel to change its brightness.', netTitle: 'The machine: two neurons',
     plus: 'speaks for it', minus: 'speaks against it', thick: 'Input × weight lands in the neuron. Added up, plus bias = sum.', sum: 'Sum',
     bias0: 'Bias of the upper neuron', bias1: 'Bias of the lower neuron', strict: 'hard to convince', easy: 'easy to convince', restore: 'Start again',
@@ -259,6 +261,7 @@ const TEXT = {
   },
   de: {
     title: 'Wie lernt eine Maschine?', ch1: '1. Neuronen schauen', ch2: '2. Neuronen lernen', ch3: '3. Mehr Neuronen',
+    ch4: '4. Bilder erkennen', ch5: '5. Bilder erfinden', ch6: '6. Das nächste Wort', ch7: '7. Der Prüfbericht',
     imageTitle: 'Das Bild: 4 Bildpunkte', tap: 'Tippen Sie auf ein Feld, um die Helligkeit zu ändern.', netTitle: 'Die Maschine: zwei Neuronen',
     plus: 'spricht dafür', minus: 'spricht dagegen', thick: 'Eingabe × Gewicht landet im Neuron. Zusammen, plus Bias = Summe.', sum: 'Summe',
     bias0: 'Bias des oberen Neurons', bias1: 'Bias des unteren Neurons', strict: 'schwer zu überzeugen', easy: 'leicht zu überzeugen', restore: 'Zurücksetzen',
@@ -641,6 +644,7 @@ function drawCurve() {
 }
 let before = performance.now();
 function frame(now) {
+  if ($('net').clientWidth < 240) { before = now; return requestAnimationFrame(frame); }      // hidden or not yet laid out inside the slides
   const dt = Math.max(0, Math.min(0.1, (now - before) / 1000)); before = now;
   if (training) trainFrame(dt, now);
   const k = 1 - Math.exp(-dt * 7);

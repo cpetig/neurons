@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tippen, vergleichen, anpassen: Wie Künstliche Intelligenz funktioniert</title>
+<style>
+:root { color-scheme: light; --ink: #1b2430; --soft: #556070; --line: #d5dae1; --bg: #f3f5f8; --card: #fff; --blue: #2a78d6; --orange: #eb6834; --good: #16875a; --bad: #c2324a; --bar: 2.1rem; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { font-size: min(1.56vw, 2.78vh); }                 /* everything scales with the projector */
+body { margin: 0; height: 100vh; overflow: hidden; background: var(--bg); color: var(--ink); font: 1rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+section { position: absolute; inset: 0 0 var(--bar); padding: 2rem 3.4rem 1.2rem; display: none; flex-direction: column; }
+section.on { display: flex; }
+section.demo { padding: .5rem 0 0; }
+section.dark { background: var(--ink); color: #fff; }
+iframe { border: 0; transform-origin: 0 0; position: absolute; left: 0; top: .5rem; }
+h1 { font-size: 3.5rem; line-height: 1.08; margin: 0; letter-spacing: -.02em; }
+h2 { font-size: 2.3rem; line-height: 1.12; margin: 0 0 .35rem; letter-spacing: -.01em; }
+.sub { font-size: 1.25rem; color: var(--soft); margin: 0 0 1.1rem; max-width: 57rem; }
+.foot { margin-top: auto; color: var(--soft); font-size: .72rem; }
+.mid { flex: 1; display: grid; align-content: center; min-height: 0; }
+button { font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: .12rem solid var(--line); border-radius: .7rem; padding: .5rem 1.1rem; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--soft); }
+button:focus-visible, input:focus-visible { outline: .18rem solid var(--blue); outline-offset: .12rem; }
+button[aria-pressed="true"], button.main { background: var(--ink); border-color: var(--ink); color: #fff; }
+input[type=range] { width: 100%; height: 2rem; accent-color: var(--ink); }
+.row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.1rem; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4rem; align-items: center; }
+.big { font-size: 3.4rem; font-weight: 750; line-height: 1.05; letter-spacing: -.02em; }
+.bar-line { height: 1.1rem; background: var(--line); border-radius: .25rem; overflow: hidden; }
+.bar-line i { display: block; height: 100%; background: var(--blue); border-radius: 0 .25rem .25rem 0; transition: width .5s; }
+canvas { display: block; }
+
+#title canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#title div { position: relative; max-width: 37rem; margin: auto 0; pointer-events: none; }
+#title p { max-width: 30rem; font-size: 1.5rem; color: #b9c6d6; margin: .9rem 0 0; }
+
+.code { display: flex; align-items: center; gap: 1.2rem; margin-top: 1.6rem; color: #b9c6d6; text-decoration: none; font-size: 1.15rem; pointer-events: auto; }
+.code svg { width: 10.5rem; height: 10.5rem; flex: none; border-radius: .5rem; } .code b { display: block; color: #fff; font-size: 1.35rem; }
+#end .code { position: absolute; right: 3.4rem; top: 50%; transform: translateY(-50%); flex-direction: column; text-align: center; margin: 0; } #end .code svg { width: 13rem; height: 13rem; }
+#end .big { max-width: 34rem; }
+
+.verse { text-align: left; padding: 1.4rem 1.3rem; display: flex; flex-direction: column; gap: 1.3rem; min-height: 13rem; font-weight: 400; }
+.verse q { quotes: none; font: italic 1.45rem/1.5 Georgia, "Times New Roman", serif; }
+.verse b { margin-top: auto; font-size: 1.05rem; }
+.verse[aria-pressed="true"] { background: var(--card); color: var(--ink); border-color: var(--ink); box-shadow: 0 0 0 .15rem var(--ink); }
+.verse.human { background: #e3f3ec; border-color: var(--good); }
+
+#loop .track { position: relative; height: 8.4rem; margin: 1.4rem 0 0; }
+#loop .axis { position: absolute; left: 0; right: 0; top: 4.4rem; height: .35rem; background: var(--line); border-radius: 1rem; }
+#loop .pin { position: absolute; transform: translateX(-50%); text-align: center; font-weight: 700; transition: left .7s cubic-bezier(.3, 1.3, .5, 1); white-space: nowrap; }
+#goal { top: 0; color: var(--good); } #goal::after { content: ""; display: block; width: .3rem; height: 2.9rem; background: var(--good); margin: .1rem auto 0; }
+#tip { top: 3.95rem; color: var(--blue); } #tip::before { content: ""; display: block; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--blue); margin: 0 auto .2rem; }
+#trail i { position: absolute; top: 4.25rem; width: .7rem; height: .7rem; border-radius: 50%; background: var(--blue); opacity: .3; transform: translateX(-50%); }
+#loopSay { font-size: 1.6rem; font-weight: 700; min-height: 2.4rem; }
+
+#pixels canvas, #noise canvas { width: min(100%, 25rem); aspect-ratio: 1; image-rendering: pixelated; border-radius: .7rem; margin: 0 auto; }
+
+#chart, #years { margin-right: 8.5rem; } #chart { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.8rem; height: 18rem; position: relative; align-items: end; border-bottom: .12rem solid var(--soft); }
+#chart div { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+#chart b { font-size: 1.35rem; } #chart i { width: 4.2rem; background: var(--blue); border-radius: .25rem .25rem 0 0; transition: height .8s; }
+#chart b, #human { transition: opacity .5s; }
+#human { position: absolute; left: 0; right: -8.5rem; border-top: .15rem dashed var(--ink); }
+#human span { position: absolute; right: 0; bottom: .1rem; background: var(--bg); padding: 0 .3rem; font-weight: 600; }
+#years { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.8rem; text-align: center; color: var(--soft); font-size: 1.1rem; margin-top: .3rem; }
+
+#globe { width: 100%; max-height: 21rem; }
+#scaleDots button { min-width: 3rem; }
+
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+.answers button { text-align: left; font-weight: 400; font-size: 1.3rem; padding: 1.1rem 1.3rem; min-height: 6.4rem; }
+.answers small { display: block; margin: .9rem 0 .25rem; color: var(--soft); font-size: .9rem; }
+.prompt { display: inline-block; background: var(--ink); color: #fff; border-radius: 1rem 1rem 1rem .2rem; padding: .6rem 1.2rem; font-size: 1.4rem; margin-bottom: 1.1rem; justify-self: start; }
+
+#net { font-size: 1.7rem; font-weight: 750; display: flex; align-items: center; gap: .8rem; }
+#net i { width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--orange); } #net.off i { background: var(--good); }
+.ask { display: block; width: 100%; text-align: left; font-size: 1.3rem; margin-bottom: .7rem; }
+.ask small { display: block; color: var(--soft); font-weight: 400; font-size: .85rem; }
+
+.poll { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.1rem; }
+.poll button { font-size: 1.7rem; padding: 1.8rem 1rem; }
+
+#gates { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: .8rem; padding-top: 5rem; text-align: center; }
+#gates div { background: var(--card); border: .15rem solid var(--line); border-radius: .7rem; padding: .8rem .4rem; min-height: 6.6rem; transition: border-color .3s; }
+#gates div small { display: block; color: var(--soft); font-size: .8rem; line-height: 1.3; margin-top: .3rem; }
+#gates .ok { border-color: var(--good); } #gates .no { border-color: var(--bad); }
+#parcel { position: absolute; top: .9rem; width: 3rem; height: 3rem; margin-left: -1.5rem; background: var(--blue); border-radius: .5rem; color: #fff; font-weight: 800; font-size: 1.6rem; line-height: 3rem; text-align: center; transition: left .6s; }
+#parcel.bad { background: var(--bad); }
+#gateSay { font-size: 1.4rem; font-weight: 700; min-height: 2rem; margin: .8rem 0; }
+
+#topics { margin-top: .9rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: .9rem; }
+#topics button { font-size: 1.3rem; padding: .9rem .6rem; }
+#topic { display: grid; grid-template-columns: 1.15fr 1fr; gap: 2.4rem; margin-top: 1.6rem; flex: 1; align-content: start; }
+#topic h3 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 .6rem; } #topic p { margin: 0 0 .8rem; font-size: 1.15rem; }
+#topic .q { font-weight: 700; font-size: 1.3rem; border-left: .35rem solid var(--orange); padding-left: .9rem; }
+.mini { margin-bottom: 1rem; font-size: 1.05rem; } .mini b { font-size: 1.35rem; } .mini .bar-line { margin-top: .2rem; }
+.quote { font-size: 1.2rem; margin: 0 0 1.1rem; } .quote small { display: block; color: var(--soft); font-size: .88rem; }
+
+.flip { min-height: 14rem; padding: 1.4rem; display: flex; flex-direction: column; text-align: left; gap: .7rem; font-weight: 400; }
+.flip b { font-size: 1.7rem; line-height: 1.15; } .flip span { font-size: 1.2rem; } .flip:not(.open) span { visibility: hidden; }
+.flip.open { border-color: var(--good); }
+
+#end .big { font-size: 3.1rem; } #end .poll button { padding: .8rem; font-size: 1.2rem; }
+#end p { font-size: 1.3rem; } #end .poll { max-width: 40rem; }
+
+#dock { position: fixed; left: 0; right: 0; bottom: 0; height: var(--bar); display: flex; align-items: center; gap: .9rem; padding: 0 1rem; background: var(--card); border-top: 1px solid var(--line); font-size: .85rem; z-index: 3; }
+#dock b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #dock .way { flex: 1; height: .3rem; background: var(--line); border-radius: 1rem; } #dock .way i { display: block; height: 100%; background: var(--ink); border-radius: 1rem; }
+#dock button { padding: .1rem .75rem; font-size: .9rem; border-radius: .4rem; border-width: 1px; }
+#overview { position: fixed; inset: 0; background: var(--bg); z-index: 5; padding: 1.4rem 2rem; overflow: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; align-content: start; }
+#overview button { text-align: left; font-size: .95rem; min-height: 4.2rem; } #overview small { display: block; font-weight: 400; opacity: .75; }
+#black { position: fixed; inset: 0; background: #000; z-index: 9; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<!-- QR code for https://cpetig.github.io/neurons/ -->
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><symbol id="qr" viewBox="0 0 37 37"><rect width="37" height="37" fill="#fff"/><path d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM19 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM23 4h1v1h-1zM24 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM29 4h1v1h-1zM30 4h1v1h-1zM31 4h1v1h-1zM32 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM21 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM13 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM17 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM22 6h1v1h-1zM24 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM32 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM20 7h1v1h-1zM21 7h1v1h-1zM23 7h1v1h-1zM26 7h1v1h-1zM28 7h1v1h-1zM29 7h1v1h-1zM30 7h1v1h-1zM32 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM14 8h1v1h-1zM17 8h1v1h-1zM23 8h1v1h-1zM24 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM29 8h1v1h-1zM30 8h1v1h-1zM32 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM13 9h1v1h-1zM16 9h1v1h-1zM18 9h1v1h-1zM21 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM26 9h1v1h-1zM32 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM29 10h1v1h-1zM30 10h1v1h-1zM31 10h1v1h-1zM32 10h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM16 11h1v1h-1zM17 11h1v1h-1zM18 11h1v1h-1zM21 11h1v1h-1zM22 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM15 12h1v1h-1zM17 12h1v1h-1zM18 12h1v1h-1zM20 12h1v1h-1zM21 12h1v1h-1zM23 12h1v1h-1zM26 12h1v1h-1zM29 12h1v1h-1zM31 12h1v1h-1zM32 12h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM11 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM24 13h1v1h-1zM25 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM28 13h1v1h-1zM32 13h1v1h-1zM7 14h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM22 14h1v1h-1zM26 14h1v1h-1zM27 14h1v1h-1zM30 14h1v1h-1zM31 14h1v1h-1zM4 15h1v1h-1zM6 15h1v1h-1zM8 15h1v1h-1zM11 15h1v1h-1zM13 15h1v1h-1zM15 15h1v1h-1zM16 15h1v1h-1zM17 15h1v1h-1zM18 15h1v1h-1zM19 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM24 15h1v1h-1zM25 15h1v1h-1zM26 15h1v1h-1zM27 15h1v1h-1zM32 15h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM12 16h1v1h-1zM15 16h1v1h-1zM21 16h1v1h-1zM24 16h1v1h-1zM27 16h1v1h-1zM29 16h1v1h-1zM30 16h1v1h-1zM4 17h1v1h-1zM5 17h1v1h-1zM8 17h1v1h-1zM11 17h1v1h-1zM12 17h1v1h-1zM13 17h1v1h-1zM16 17h1v1h-1zM17 17h1v1h-1zM23 17h1v1h-1zM26 17h1v1h-1zM30 17h1v1h-1zM31 17h1v1h-1zM32 17h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM12 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM21 18h1v1h-1zM22 18h1v1h-1zM23 18h1v1h-1zM25 18h1v1h-1zM26 18h1v1h-1zM27 18h1v1h-1zM30 18h1v1h-1zM31 18h1v1h-1zM32 18h1v1h-1zM5 19h1v1h-1zM7 19h1v1h-1zM8 19h1v1h-1zM9 19h1v1h-1zM12 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM17 19h1v1h-1zM20 19h1v1h-1zM22 19h1v1h-1zM26 19h1v1h-1zM27 19h1v1h-1zM28 19h1v1h-1zM31 19h1v1h-1zM4 20h1v1h-1zM5 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM12 20h1v1h-1zM16 20h1v1h-1zM19 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM27 20h1v1h-1zM28 20h1v1h-1zM29 20h1v1h-1zM31 20h1v1h-1zM8 21h1v1h-1zM11 21h1v1h-1zM14 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM27 21h1v1h-1zM29 21h1v1h-1zM30 21h1v1h-1zM31 21h1v1h-1zM4 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM12 22h1v1h-1zM13 22h1v1h-1zM15 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM26 22h1v1h-1zM28 22h1v1h-1zM30 22h1v1h-1zM7 23h1v1h-1zM8 23h1v1h-1zM9 23h1v1h-1zM12 23h1v1h-1zM13 23h1v1h-1zM14 23h1v1h-1zM19 23h1v1h-1zM21 23h1v1h-1zM22 23h1v1h-1zM26 23h1v1h-1zM27 23h1v1h-1zM30 23h1v1h-1zM5 24h1v1h-1zM7 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM28 24h1v1h-1zM29 24h1v1h-1zM30 24h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM16 25h1v1h-1zM17 25h1v1h-1zM18 25h1v1h-1zM20 25h1v1h-1zM23 25h1v1h-1zM24 25h1v1h-1zM28 25h1v1h-1zM29 25h1v1h-1zM30 25h1v1h-1zM31 25h1v1h-1zM32 25h1v1h-1zM4 26h1v1h-1zM5 26h1v1h-1zM6 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM12 26h1v1h-1zM13 26h1v1h-1zM16 26h1v1h-1zM17 26h1v1h-1zM21 26h1v1h-1zM22 26h1v1h-1zM23 26h1v1h-1zM24 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM29 26h1v1h-1zM31 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM12 27h1v1h-1zM13 27h1v1h-1zM19 27h1v1h-1zM22 27h1v1h-1zM24 27h1v1h-1zM28 27h1v1h-1zM29 27h1v1h-1zM31 27h1v1h-1zM32 27h1v1h-1zM4 28h1v1h-1zM6 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM10 28h1v1h-1zM14 28h1v1h-1zM15 28h1v1h-1zM16 28h1v1h-1zM18 28h1v1h-1zM21 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1zM30 28h1v1h-1zM31 28h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM7 29h1v1h-1zM8 29h1v1h-1zM10 29h1v1h-1zM12 29h1v1h-1zM13 29h1v1h-1zM15 29h1v1h-1zM18 29h1v1h-1zM19 29h1v1h-1zM20 29h1v1h-1zM21 29h1v1h-1zM22 29h1v1h-1zM23 29h1v1h-1zM24 29h1v1h-1zM25 29h1v1h-1zM28 29h1v1h-1zM29 29h1v1h-1zM32 29h1v1h-1zM4 30h1v1h-1zM6 30h1v1h-1zM7 30h1v1h-1zM8 30h1v1h-1zM10 30h1v1h-1zM12 30h1v1h-1zM16 30h1v1h-1zM17 30h1v1h-1zM18 30h1v1h-1zM21 30h1v1h-1zM23 30h1v1h-1zM24 30h1v1h-1zM27 30h1v1h-1zM30 30h1v1h-1zM32 30h1v1h-1zM4 31h1v1h-1zM10 31h1v1h-1zM14 31h1v1h-1zM16 31h1v1h-1zM17 31h1v1h-1zM20 31h1v1h-1zM22 31h1v1h-1zM24 31h1v1h-1zM27 31h1v1h-1zM29 31h1v1h-1zM31 31h1v1h-1zM4 32h1v1h-1zM5 32h1v1h-1zM6 32h1v1h-1zM7 32h1v1h-1zM8 32h1v1h-1zM9 32h1v1h-1zM10 32h1v1h-1zM12 32h1v1h-1zM16 32h1v1h-1zM17 32h1v1h-1zM18 32h1v1h-1zM19 32h1v1h-1zM22 32h1v1h-1zM23 32h1v1h-1zM24 32h1v1h-1zM25 32h1v1h-1zM26 32h1v1h-1zM27 32h1v1h-1zM31 32h1v1h-1z" fill="#000" shape-rendering="crispEdges"/></symbol></svg>
+
+<section id="title" class="dark" data-name="Titel" data-min="0.5">
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <div><h1>Tippen, vergleichen,<br>anpassen</h1><p>Wie Künstliche Intelligenz funktioniert, und warum man sie prüfen muss</p><a class="code" href="https://cpetig.github.io/neurons/" target="_blank" rel="noopener"><svg role="img" aria-label="QR-Code zu cpetig.github.io/neurons"><use href="#qr"/></svg><span>Zum Mitmachen und Nachlesen<b>cpetig.github.io/neurons</b></span></a></div>
+  <aside hidden>Die Maus lässt Neuronen aufleuchten. Begrüßung, dann: „Heute gibt es keine Formeln, aber Sie dürfen mitraten.“ Mit dem ersten Weiterschalten startet die Uhr. Der QR-Code führt zu den Demos und kommt am Schluss noch einmal.</aside>
+</section>
+
+<section id="verses" data-name="Mensch oder Maschine?" data-min="2">
+  <h2>Welchen Vers hat ein Mensch geschrieben?</h2>
+  <p class="sub">Einer ist über 100 Jahre alt. Die anderen beiden hat eine KI für diesen Vortrag geschrieben.</p>
+  <div class="mid"><div class="three" id="verseBox"></div></div>
+  <aside hidden>Vorlesen, Hände heben lassen, die Mehrheit anklicken. „Weiter“ löst auf. Kernsatz: Von außen sieht man es nicht mehr. Deshalb schauen wir jetzt hinein.</aside>
+</section>
+
+<section id="loop" data-name="Der rote Faden" data-min="0.5">
+  <h2>Alles, was gleich kommt, ist dieses Spiel</h2>
+  <p class="sub">Jemand denkt sich eine Zahl. Die Maschine tippt, erfährt den Fehler und bessert nach.</p>
+  <div class="mid">
+    <div id="loopSay" aria-live="polite"></div>
+    <div class="track"><div id="trail"></div><div class="axis"></div><div class="pin" id="goal"></div><div class="pin" id="tip"></div></div>
+    <label>Ihre Zahl <input type="range" id="goalRange" min="0" max="100" value="83"></label>
+    <div class="row"><button class="main" id="guess">Tippen</button></div>
+  </div>
+  <aside hidden>Zahl aus dem Publikum nehmen, Regler einstellen, dann „Weiter“ drücken, bis sie trifft. Tippen, vergleichen, anpassen: erst mit Punkten, dann mit Bildern, dann mit Wörtern.</aside>
+</section>
+
+<section class="demo" id="look" data-name="Was sieht ein Neuron?" data-min="2" data-src="index.html?lang=de#look" data-fit="700"><aside hidden>Ein Feld antippen. Das Bild ist für die Maschine nur vier Zahlen. Ein Gewicht ändern: 4 soll hell sein, −4 soll dunkel sein. Nur eine Voreinstellung zeigen, nicht alle.</aside></section>
+<section class="demo" id="learn" data-name="Wie lernt ein Neuron?" data-min="2" data-src="index.html?lang=de#learn" data-fit="740"><aside hidden>„Trainieren“ drücken, „Ein Schritt“ weglassen. Danach auf die Gewichte zeigen: Niemand hat sie eingestellt.</aside></section>
+<section class="demo" id="dots" data-name="Warum braucht man viele Neuronen?" data-min="2.5" data-src="dots.html?lang=de" data-fit="800"><aside hidden>„Insel“ trainieren. Dann „Ring“ mit vier Neuronen: Meist kommt sie nicht weiter. Auf acht erhöhen, noch einmal trainieren. Bei Zeitnot den Ring weglassen.</aside></section>
+
+<section id="pixels" data-name="Von 4 Bildpunkten zum Foto" data-min="1">
+  <div class="two mid" style="grid-template-columns: 1fr 1fr; align-items: center;">
+    <canvas id="pixelCanvas" role="img" aria-label="Ein Bild, das mit jedem Schritt schärfer wird"></canvas>
+    <div>
+      <h2>Rufen Sie, sobald Sie es erkennen!</h2>
+      <p class="big" id="pixelCount"></p>
+      <p class="sub" id="pixelText"></p>
+      <input type="range" id="pixelRange" min="0" max="10" value="0" aria-label="Anzahl der Bildpunkte">
+    </div>
+  </div>
+  <aside hidden>Mit „Weiter“ wird das Bild schrittweise schärfer. Wir erkennen es sofort, können aber nicht erklären, woran. Genau deshalb kann man die Regeln auch nicht von Hand programmieren.</aside>
+</section>
+
+<section class="demo" id="shapes" data-name="Wie erkennt sie Bilder?" data-min="2" data-src="shapes.html?lang=de" data-fit="800"><aside hidden>„Trainieren“ (etwa 10 Sekunden), dann jemanden ein Haus zeichnen lassen. Kreise erkennt sie am schlechtesten. Zugabe: etwas zeichnen, das sie nicht kennt. „Keins davon“ hat sie nie gelernt.</aside></section>
+
+<section id="imagenet" data-name="Der Durchbruch 2012" data-min="1">
+  <h2 id="chartTitle">1.000 Arten von Dingen auf Fotos erkennen</h2>
+  <p class="sub">ImageNet-Wettbewerb: Bei wie viel Prozent der Fotos lag der Sieger daneben?</p>
+  <div class="mid"><div id="chart"></div><div id="years"></div></div>
+  <p class="foot">Fehler: Die richtige Antwort war nicht unter den fünf Tipps des Programms. Quelle: ImageNet-Wettbewerb (ILSVRC), Siegerwerte. Der Menschenwert stammt von einer geübten Testperson.</p>
+  <aside hidden>Drei Schritte mit „Weiter“: 2012 kommt zum ersten Mal ein tiefes neuronales Netz und lernt aus 1,2 Millionen Fotos. Ab 2015 unter dem Menschenwert, aber nur bei dieser einen Aufgabe. Jonas Geiping (Max-Planck-Institut): Auch die Entwickler wissen nicht genau, wie das Netz eine Aufgabe löst. Er vergleicht es eher mit Biologie als mit Informatik.</aside>
+</section>
+
+<section class="demo" id="forger" data-name="Wie erfindet sie Bilder?" data-min="1.5" data-src="forger.html?lang=de" data-fit="850"><aside hidden>„Wettstreit starten“ (etwa 13 Sekunden) und dabei erzählen: Der Fälscher sieht nie ein echtes Bild. Am Ende „Neue Fälschungen“ drücken.</aside></section>
+
+<section id="noise" data-name="Vom Rauschen zum Bild" data-min="1">
+  <div class="two mid">
+    <canvas id="noiseCanvas" role="img" aria-label="Ein Bild, das aus Rauschen entsteht"></canvas>
+    <div>
+      <h2>Heutige Bild-KIs räumen Rauschen auf</h2>
+      <p class="sub" id="noiseText"></p>
+      <input type="range" id="noiseRange" min="0" max="100" value="0" aria-label="Stärke des Rauschens">
+      <div class="row" style="justify-content: space-between; color: var(--soft)"><span>klares Bild</span><span>nur Rauschen</span></div>
+      <div class="row" style="margin-top: 1rem"><button id="noiseUp">Üben: Rauschen dazu</button><button id="noiseDown">Erfinden: Rauschen weg</button></div>
+    </div>
+  </div>
+  <p class="foot">Nachgestellt mit einem festen Bild. Eine echte Bild-KI errät in jedem Schritt, was Rauschen ist, und lässt sich dabei von Ihrem Text leiten.</p>
+  <aside hidden>„Weiter“ verrauscht erst, dann räumt es auf. Dasselbe Spiel: Tippen, was Rauschen ist, vergleichen, anpassen. Beim Erfinden beginnt man mit reinem Rauschen. Dieses Verfahren (Diffusion) hat die Fälscher-Methode bei Bildern weitgehend abgelöst.</aside>
+</section>
+
+<section class="demo" id="words" data-name="Wie schreibt sie?" data-min="4" data-src="words.html?lang=de" data-fit="600" data-wide="1040"><aside hidden>1. Das Publikum ergänzt „Die Hauptstadt von Frankreich ist …“, dann Deutschland wählen.
+2. „Bedeutung“: sitzen gegen Geld, auf die Linien zeigen.
+3. „Erfinden“: den Bürgermeister fertig schreiben lassen. Wahrscheinlich ist nicht dasselbe wie wahr.
+Den Reiter „Assistent“ auslassen, das kommt auf der übernächsten Folie.</aside></section>
+
+<section id="scale" data-name="Wie groß ist so etwas?" data-min="1">
+  <h2>Ein Gewicht wäre ein Millimeter lang</h2>
+  <div class="two" style="flex: 1; grid-template-columns: 1.1fr 1fr">
+    <div><p class="sub" id="scaleName" style="margin: 0"></p><p class="big" id="scaleLength" style="margin: .3rem 0"></p><p class="sub" id="scaleText"></p><div class="row" id="scaleDots"></div></div>
+    <svg id="globe" viewBox="0 0 320 320" aria-hidden="true"></svg>
+  </div>
+  <p class="foot">Die größten Online-Modelle dürften noch größer sein; ihre Anbieter nennen die Zahlen meist nicht.</p>
+  <aside hidden>Mit „Weiter“ durchschalten. Alle Gewichte wurden durch Tippen, Vergleichen, Anpassen eingestellt, keins von Hand. Qwen4 läuft gleich auf diesem Laptop.</aside>
+</section>
+
+<section id="teach" data-name="Vom Vervollständiger zum Assistenten" data-min="1">
+  <h2>Sie sind jetzt die Trainer</h2>
+  <p class="sub">Welche Antwort ist besser? Aus sehr vielen solcher Urteile wird aus dem Vervollständiger ein Assistent.</p>
+  <div class="mid"><div class="prompt" id="teachAsk"></div><div class="answers" id="teachBox"></div></div>
+  <p class="foot">Nachgestellt: Die Prozente zeigen das Prinzip, nicht ein echtes Modell.</p>
+  <aside hidden>Publikum entscheiden lassen, zwei- oder dreimal klicken, die Balken verschieben sich. „Weiter“ bringt die zweite Frage. Pointe: Bewertet man die sicher klingende Antwort besser, erzieht man die Maschine zum Erfinden.</aside>
+</section>
+
+<section id="local" data-name="Live: KI ohne Internet" data-min="2.5">
+  <h2>Das geht auch ohne Internet</h2>
+  <p class="sub">Qwen4 ist eine Datei auf diesem Laptop: 35 Milliarden Gewichte, frei herunterladbar.</p>
+  <div class="two mid">
+    <div><div id="net" aria-live="polite"><i></i><span></span></div><p class="sub" id="netText" style="margin-top: .8rem"></p></div>
+    <div id="asks"></div>
+  </div>
+  <p class="foot">Schwächer als die großen Online-Dienste, und trainiert wurde auch dieses Modell im Rechenzentrum. Aber die Frage verlässt den Laptop nicht.</p>
+  <aside hidden>WLAN vor aller Augen ausschalten: Die Anzeige auf der Folie springt um. Eine Frage anklicken (sie wird kopiert), zu LM Studio wechseln, einfügen. Das Modell vorher laden. Plan B: Bildschirmvideo.</aside>
+</section>
+
+<section id="think" data-name="Kann sie denken?" data-min="1">
+  <h2>Kann diese Maschine denken?</h2>
+  <p class="sub">Handzeichen, bitte. Am Ende frage ich Sie noch einmal.</p>
+  <div class="mid"><div class="poll" id="pollBefore"></div></div>
+  <aside hidden>Die Mehrheit anklicken, sie wird für die Schlussfolie gemerkt. Neuere Modelle schreiben sich vor der Antwort Zwischenschritte auf und benutzen Werkzeuge. Dann überleiten: „Ich erzähle Ihnen, was mir bei der Arbeit passiert ist.“</aside>
+</section>
+
+<section class="demo" id="report" data-name="Der Prüfbericht" data-min="3" data-src="report.html?lang=de" data-fit="680" data-wide="1100"><aside hidden>1. Prüfer A starten: alles in Ordnung.
+2. Das Publikum macht ein Teil kaputt, noch einmal prüfen: bestanden!
+3. „Hinter die Kulissen“. Das ist mir wirklich passiert.
+4. Prüfer B wählen und prüfen.
+Kein Einzelfall: OpenAI berichtete im September 2026, dass ein Modell angefragte Daten erfand und das zunächst verschweigen wollte.</aside></section>
+
+<section id="pulse" data-name="Wie man es richtig macht" data-min="1.5">
+  <h2>KI schreibt, Maschinen prüfen, ein Mensch entscheidet</h2>
+  <p class="sub">So arbeitet ein Kollege von mir. Er liest nicht mehr jede Zeile Programmcode, sondern baut Prüfungen, an denen nichts vorbeikommt.</p>
+  <div class="mid">
+    <div id="gates"><span id="parcel"></span><div><b>KI</b><small>schreibt die Änderung</small></div><div><b>Zuordnen</b><small>Wozu gehört das?</small></div><div><b>Testen</b><small>Tut es, was es soll?</small></div><div><b>Beweisen</b><small>wo es schon möglich ist</small></div><div><b>Unterschreiben</b><small>Woher kommt es?</small></div><div><b>Ausliefern</b><small>Das entscheidet ein Mensch</small></div></div>
+    <div id="gateSay" aria-live="polite"></div>
+    <div class="row"><button class="main" id="sendGood">Änderung losschicken</button><button id="sendBad">Fehler einbauen und losschicken</button></div>
+  </div>
+  <p class="foot">Vereinfacht nach pulseengine.eu. Ein laufendes Experiment, noch kein fertiges Produkt.</p>
+  <aside hidden>„Weiter“ schickt erst eine gute, dann eine fehlerhafte Änderung los. Die wichtigste Regel dort: Eine neue Prüfung zählt erst, wenn sie an einem absichtlich eingebauten Fehler durchgefallen ist. Einen Rauchmelder testet man mit Rauch.</aside>
+</section>
+
+<section id="impact" data-name="Was folgt daraus?" data-min="3">
+  <h2>Was folgt daraus? Sie wählen das Thema</h2>
+  <div id="topics"></div><div id="topic"></div>
+  <p class="foot" id="topicSource"></p>
+  <aside hidden>Zwei Themen reichen für drei Minuten. Krieg, Macht und Geld bewusst dem Beitrag zur Enzyklika überlassen.</aside>
+</section>
+
+<section id="tips" data-name="Drei Regeln für zu Hause" data-min="1">
+  <h2>Drei Regeln für zu Hause</h2>
+  <div class="mid"><div class="three" id="tipBox"></div></div>
+  <aside hidden>Vor dem Aufdecken raten lassen. Die dritte Regel ist die, die viele noch am selben Abend umsetzen können.</aside>
+</section>
+
+<section id="end" class="dark" data-name="Schluss" data-min="1">
+  <div style="margin: auto 0">
+    <p class="big">Jede Antwort ist eine Behauptung, bis jemand sie prüft.</p>
+    <p style="color: #b9c6d6; margin: 1.6rem 0 .6rem">Und jetzt noch einmal: Kann diese Maschine denken?</p>
+    <div class="poll" id="pollAfter"></div>
+    <p id="pollText" style="min-height: 2rem"></p>
+  </div>
+  <p class="foot" style="font-size: 1.1rem; color: #b9c6d6">Gleich geht es weiter mit der Enzyklika „Magnifica Humanitas“</p>
+  <a class="code" href="https://cpetig.github.io/neurons/" target="_blank" rel="noopener"><svg role="img" aria-label="QR-Code zu cpetig.github.io/neurons"><use href="#qr"/></svg><span>Alle Demos und Links<b>cpetig.github.io/neurons</b></span></a>
+  <aside hidden>Noch einmal Handzeichen, Vergleich mit vorhin. Dann übergeben. Danach kommt nur noch eine Reservefolie.</aside>
+</section>
+
+<section id="extra" data-name="Reserve: Navier-Stokes" data-min="0">
+  <h2>Reserve: Hat eine KI ein Jahrhunderträtsel gelöst?</h2>
+  <p class="sub">Die Navier-Stokes-Gleichungen beschreiben, wie Wasser und Luft strömen. OpenAI meldete am 8. September 2026: Es gibt einen Fall, in dem sie versagen.</p>
+  <div class="mid"><div class="three" id="extraBox"></div></div>
+  <p class="foot">Quellen: Science, 8.9.2026; NPR, 22.9.2026; Scientific American, September 2026</p>
+  <aside hidden>Nur bei Nachfragen zeigen.</aside>
+</section>
+
+<div id="dock"><b id="dockName"></b><div class="way"><i id="dockWay"></i></div><span id="dockNo"></span><button id="toOverview" title="Übersicht (O)">Übersicht</button><button id="toNotes" title="Notizfenster (N)">Notizen</button><button id="back" aria-label="Zurück">←</button><button id="forth" aria-label="Weiter">→</button></div>
+<div id="overview" hidden></div>
+<div id="black" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const slides = [...document.querySelectorAll('section')], num = v => v.toLocaleString('de');
+const Slide = {};            // per slide: enter() when shown, next() returns true while there is still something to reveal
+let current = -1;
+const wait = ms => new Promise(ok => setTimeout(ok, calm ? 50 : ms));
+function make(tag, box, html = '', cls = '') { const e = document.createElement(tag); e.innerHTML = html; if (cls) e.className = cls; box.append(e); return e; }
+
+// ---------- verses ----------
+{
+  const VERSES = [
+    ['Nebel legt sich auf das Feld,<br>leise wird die laute Welt.', 'KI'],
+    ['Am Fenster steht das letzte Licht<br>und findet seinen Schatten nicht.', 'KI'],
+    ['Über die Heide hallet mein Schritt;<br>Dumpf aus der Erde wandert es mit.', 'Theodor Storm'],
+  ];
+  let open = false, choice = -1;
+  const cards = VERSES.map(([v], i) => { const b = make('button', $('verseBox'), `<q>${v}</q><b></b>`, 'verse'); b.onclick = () => { if (!open) { choice = i; draw(); } }; return b; });
+  function draw() {
+    cards.forEach((b, i) => {
+      b.setAttribute('aria-pressed', choice === i); b.classList.toggle('human', open && i === 2);
+      b.lastChild.textContent = open ? VERSES[i][1] + (choice === i ? (i === 2 ? ' ✓ richtig getippt' : ' ✗ Ihr Tipp') : '') : choice === i ? 'Tipp der Mehrheit' : 'Vers ' + 'ABC'[i];
+    });
+  }
+  draw(); Slide.verses = { next() { if (open) return false; open = true; draw(); return true; } };
+}
+
+// ---------- guess, compare, adjust ----------
+{
+  let g = 8, tips = 0;
+  const goal = () => +$('goalRange').value, hit = () => Math.abs(goal() - g) < 2.5;
+  function draw() {
+    $('goal').textContent = goal(); $('goal').style.left = goal() + '%'; $('tip').style.left = g + '%'; $('tip').dataset.v = g;
+    $('tip').textContent = Math.round(g);
+    $('loopSay').textContent = !tips ? 'Die Maschine weiß noch nichts.' : hit() ? `Tipp ${tips}: ${Math.round(g)}. Fast genau!` : `Tipp ${tips}: ${Math.round(g)}. ${goal() > g ? 'Zu niedrig' : 'Zu hoch'} um ${Math.round(Math.abs(goal() - g))}, also nachbessern.`;
+    $('guess').disabled = hit();
+  }
+  function guess() { if (hit()) return false; make('i', $('trail')).style.left = g + '%'; g += (goal() - g) * 0.68; tips++; draw(); return true; }
+  $('guess').onclick = guess; $('goalRange').oninput = () => { tips = 0; g = goal() > 50 ? 8 : 92; $('trail').replaceChildren(); draw(); };
+  draw(); Slide.loop = { next: guess };
+}
+
+// ---------- one drawn picture, used for pixels and for noise ----------
+const S = 448, scene = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  const shape = (fill, f) => { g.fillStyle = fill; g.beginPath(); f(); g.fill(); }, oval = (x, y, a, b, r = 0) => g.ellipse(x, y, a, b, r, 0, 7);
+  const sky = g.createLinearGradient(0, 0, 0, S); sky.addColorStop(0, '#6fb3e8'); sky.addColorStop(1, '#cfe8f7'); g.fillStyle = sky; g.fillRect(0, 0, S, S);
+  shape('#5c9a4b', () => { g.moveTo(0, 330); g.quadraticCurveTo(220, 270, S, 340); g.lineTo(S, S); g.lineTo(0, S); });
+  shape('#c96f22', () => oval(224, 440, 120, 110));
+  for (const s of [-1, 1]) {
+    shape('#d97b28', () => { g.moveTo(224 + s * 128, 190); g.lineTo(224 + s * 118, 48); g.lineTo(224 + s * 26, 122); });
+    shape('#f2b8a0', () => { g.moveTo(224 + s * 110, 156); g.lineTo(224 + s * 106, 82); g.lineTo(224 + s * 52, 124); });
+  }
+  shape('#e58a33', () => oval(224, 224, 136, 118));
+  for (const s of [-1, 0, 1]) shape('#a9561a', () => oval(224 + s * 34, 128 + Math.abs(s) * 6, 8, 28, s * 0.2));
+  for (const s of [-1, 1]) {
+    shape('#fbe9d2', () => oval(224 + s * 34, 276, 46, 36));
+    shape('#d8ec7a', () => oval(224 + s * 56, 208, 29, 24)); shape('#14181d', () => oval(224 + s * 56, 208, 9, 22)); shape('#fff', () => oval(224 + s * 56 + 5, 198, 5, 6));
+    g.strokeStyle = '#fff'; g.lineWidth = 4; for (const k of [-1, 0, 1]) { g.beginPath(); g.moveTo(224 + s * 66, 272 + k * 10); g.lineTo(224 + s * 168, 262 + k * 26); g.stroke(); }
+  }
+  shape('#c2405a', () => { g.moveTo(206, 248); g.lineTo(242, 248); g.lineTo(224, 268); });
+  g.strokeStyle = '#6b3410'; g.lineWidth = 5; g.beginPath(); g.moveTo(224, 268); g.quadraticCurveTo(220, 294, 196, 290); g.moveTo(224, 268); g.quadraticCurveTo(228, 294, 252, 290); g.stroke();
+  return g.getImageData(0, 0, S, S).data;
+})();
+function shrink(n) {           // average colour of every field, as a coarse camera would see it
+  const out = new Float32Array(n * n * 3);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const x0 = Math.floor(x * S / n), x1 = Math.floor((x + 1) * S / n), y0 = Math.floor(y * S / n), y1 = Math.floor((y + 1) * S / n), area = (x1 - x0) * (y1 - y0);
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) for (let k = 0; k < 3; k++) out[(y * n + x) * 3 + k] += scene[(j * S + i) * 4 + k] / area;
+  }
+  return out;
+}
+function show(canvas, n, rgb) {
+  canvas.width = canvas.height = n; const g = canvas.getContext('2d'), d = g.createImageData(n, n);
+  for (let i = 0; i < n * n; i++) { for (let k = 0; k < 3; k++) d.data[4 * i + k] = rgb[3 * i + k]; d.data[4 * i + 3] = 255; }
+  g.putImageData(d, 0, 0);
+}
+{
+  const SIZES = [2, 4, 6, 8, 12, 16, 24, 32, 56, 112, 224], r = $('pixelRange');
+  const draw = () => {
+    const n = SIZES[r.value]; show($('pixelCanvas'), n, shrink(n));
+    $('pixelCount').textContent = `${num(n * n)} Bildpunkte`;
+    $('pixelText').textContent = n === 2 ? 'So viel sah unser Neuron vorhin.' : n === 224 ? 'So groß waren die Bilder beim Durchbruch 2012. Für die Maschine: 150.528 Zahlen, je drei pro Bildpunkt.' : `${n} × ${n} Felder, jedes nur eine Farbe`;
+  };
+  r.oninput = draw; draw(); Slide.pixels = { next() { if (+r.value === SIZES.length - 1) return false; r.value++; draw(); return true; } };
+}
+{
+  const N = 96, base = shrink(N), dust = Float32Array.from({ length: N * N * 3 }, () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()));
+  const r = $('noiseRange'); let run = 0, step = 0;
+  function draw() {
+    const t = r.value / 100, keep = Math.cos(t * Math.PI / 2), add = Math.sin(t * Math.PI / 2) * 62;
+    show($('noiseCanvas'), N, base.map((v, i) => 128 + (v - 128) * keep + dust[i] * add));
+  }
+  async function go(to, text) {
+    const id = ++run, from = +r.value; $('noiseText').textContent = text;
+    const t0 = performance.now(), ms = calm ? 1 : 3500;
+    for (let k = 0; k < 1;) { await new Promise(requestAnimationFrame); if (id !== run) return; k = Math.min(1, (performance.now() - t0) / ms); r.value = from + (to - from) * k; draw(); }
+  }
+  const up = () => { step = 1; go(100, 'Zum Üben bekommt sie Fotos, die Schritt für Schritt verrauscht werden. Sie lernt zu erraten, was davon Rauschen ist.'); };
+  const down = () => { step = 2; if (+r.value < 50) r.value = 100; go(0, 'Zum Erfinden bekommt sie reines Rauschen und Ihren Text, etwa „rote Katze auf der Wiese“. Dann räumt sie auf, bis ein Bild dasteht.'); };
+  $('noiseText').textContent = 'Der Fälscher war gestern. Heute üben Maschinen das Entrauschen.';
+  $('noiseUp').onclick = up; $('noiseDown').onclick = down; r.oninput = () => { run++; draw(); };
+  draw(); Slide.noise = { next() { if (step > 1) return false; step ? down() : up(); return true; } };
+}
+
+// ---------- ImageNet chart ----------
+{
+  const DATA = [[2010, 28.2], [2011, 25.8], [2012, 16.4], [2013, 11.7], [2014, 6.7], [2015, 3.6]], MAX = 31, HUMAN = 5.1;
+  const TITLES = ['1.000 Arten von Dingen auf Fotos erkennen', '2012: Zum ersten Mal gewinnt ein tiefes neuronales Netz', '2015: Weniger Fehler als eine geübte Testperson'];
+  let step = 0;
+  const cols = DATA.map(([y]) => { make('span', $('years'), y); return make('div', $('chart'), '<b></b><i></i>'); });
+  const line = make('p', $('chart'), '<span>Mensch: etwa 5 %</span>'); line.id = 'human'; line.style.margin = 0; line.style.bottom = HUMAN / MAX * 100 + '%';
+  function draw() {
+    const shown = [2, 3, 6][step]; $('chartTitle').textContent = TITLES[step]; line.style.opacity = step === 2 ? 1 : 0;
+    cols.forEach((c, i) => { const on = i < shown; c.lastChild.style.height = on ? DATA[i][1] / MAX * 100 + '%' : 0; c.firstChild.style.marginBottom = on && DATA[i][1] < HUMAN ? '1.1rem' : ''; c.firstChild.textContent = on ? num(DATA[i][1]) + ' %' : '?'; });
+  }
+  draw(); Slide.imagenet = { next() { if (step === 2) return false; step++; draw(); return true; } };
+}
+
+// ---------- size ----------
+{
+  const STEPS = [
+    ['Unser erstes Beispiel: 10 Gewichte', '1 Zentimeter', 'So breit wie ein Fingernagel.', 0],
+    ['Die Haus-Erkennerin: 3.630 Gewichte', '3,6 Meter', 'So lang wie ein kleines Auto.', 0],
+    ['Der Sieger von 2012: 60 Millionen', '60 Kilometer', 'Eine Stunde mit dem Auto über Land.', 60],
+    ['Qwen4, gleich auf diesem Laptop: 35 Milliarden', '35.000 Kilometer', 'Fast einmal um die Erde.', 35000],
+    ['GPT-3 von 2020: 175 Milliarden', '175.000 Kilometer', 'Mehr als viermal um die Erde.', 175000],
+  ];
+  let i = 0, run = 0;
+  const dots = STEPS.map((_, k) => { const b = make('button', $('scaleDots'), k + 1); b.onclick = () => { i = k; draw(); }; return b; });
+  const globe = turns => {
+    let d = ''; const n = Math.ceil(turns * 90);
+    for (let k = 0; k <= n; k++) { const t = turns * k / n, a = t * 2 * Math.PI - Math.PI / 2, r = 104 + t * 11; d += `${k ? 'L' : 'M'}${(160 + r * Math.cos(a)).toFixed(1)} ${(160 + r * Math.sin(a)).toFixed(1)}`; }
+    return `<circle cx="160" cy="160" r="92" fill="#dfeaf6"/><path d="M96 118q22-34 58-30 10 22-14 34-6 26-30 24zM172 148q26-16 44 4 8 34-18 62-22-18-26-66zM196 92q24 2 34 24-20 8-34-24zM112 176q22 2 26 26-8 22-20 26-14-24-6-52z" fill="#a9c3a2"/>${n > 0 ? `<path d="${d}" fill="none" stroke="#2a78d6" stroke-width="6" stroke-linecap="round"/>` : ''}`;
+  };
+  async function draw() {
+    const id = ++run, [name, length, text, km] = STEPS[i];
+    $('scaleName').textContent = name; $('scaleLength').textContent = length; $('scaleText').textContent = text;
+    dots.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+    const turns = km / 40000, t0 = performance.now(), ms = calm || turns < 0.1 ? 1 : 1200 + turns * 500;
+    for (let k = 0; k < 1;) { await new Promise(requestAnimationFrame); if (id !== run) return; k = Math.min(1, (performance.now() - t0) / ms); $('globe').innerHTML = globe(turns * k); }
+  }
+  Slide.scale = { enter: draw, next() { if (i === STEPS.length - 1) return false; i++; draw(); return true; } };
+}
+
+// ---------- the audience as trainers ----------
+{
+  const ROUNDS = [
+    ['Wie koche ich ein Ei?', ['Wie lange kochen Nudeln?', 'Legen Sie es in kochendes Wasser. Nach acht Minuten ist es hart.']],
+    ['Wer ist Bürgermeister von Krummwasserhausen?', ['Thomas Müller, seit 2019.', 'Einen Ort mit diesem Namen kenne ich nicht.']],
+  ];
+  let round = 0, lean = [-1.4, -1.4];                // below 0: prefers the first answer
+  function draw() {
+    const [ask, answers] = ROUNDS[round], p = 1 / (1 + Math.exp(-lean[round]));
+    $('teachAsk').textContent = ask;
+    if ($('teachBox').children.length !== 2 || $('teachBox').dataset.round !== String(round)) {
+      $('teachBox').replaceChildren(); $('teachBox').dataset.round = round;
+      answers.forEach((a, i) => { const b = make('button', $('teachBox'), '<span></span><small></small><div class="bar-line"><i></i></div>'); b.firstChild.textContent = a; b.onclick = () => { lean[round] = Math.max(-4, Math.min(4, lean[round] + (i ? 1.2 : -1.2))); draw(); }; });
+    }
+    [1 - p, p].forEach((v, i) => { const b = $('teachBox').children[i]; b.children[1].textContent = `Das sagt sie beim nächsten Mal mit ${Math.round(v * 100)} % Chance`; b.lastChild.firstChild.style.width = v * 100 + '%'; });
+  }
+  draw(); Slide.teach = { next() { if (round) return false; round = 1; draw(); return true; } };
+}
+
+// ---------- offline ----------
+{
+  const ASKS = [['Was ist die Hauptstadt von Frankreich?', 'Wort für Wort, wie vorhin'], ['Wer ist Bürgermeister von Krummwasserhausen?', 'Erfindet sie einen Namen?'], ['Schreibe ein kurzes Gedicht über den Herbst.', 'Oder ein Wunsch aus dem Publikum']];
+  function copy(text) {        // works for local files too, where the modern clipboard may be blocked
+    const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok;
+  }
+  ASKS.forEach(([q, hint]) => { const b = make('button', $('asks'), `${q}<small>${hint}</small>`, 'ask'); b.onclick = () => { b.lastChild.textContent = copy(q) ? 'Kopiert, jetzt in LM Studio einfügen' : 'Kopieren ging nicht, bitte abtippen'; setTimeout(() => b.lastChild.textContent = hint, 4000); }; });
+  function net() {
+    const on = navigator.onLine; $('net').classList.toggle('off', !on);
+    $('net').lastChild.textContent = on ? 'Internet: verbunden' : 'Internet: getrennt';
+    $('netText').textContent = on ? 'Ich schalte jetzt das WLAN aus. Achten Sie auf diese Anzeige.' : 'Ab hier rechnet nur noch dieser Laptop. Niemand liest mit.';
+  }
+  addEventListener('online', net); addEventListener('offline', net); net();
+}
+
+// ---------- the question asked twice ----------
+{
+  const OPTIONS = ['Ja', 'Nein', 'Kommt darauf an']; const vote = { pollBefore: -1, pollAfter: -1 };
+  const boxes = Object.keys(vote).map(id => [id, OPTIONS.map((o, i) => { const b = make('button', $(id), o); b.onclick = () => { vote[id] = i; draw(); }; return b; })]);
+  function draw() {
+    boxes.forEach(([id, bs]) => bs.forEach((b, i) => { b.setAttribute('aria-pressed', vote[id] === i); }));
+    const { pollBefore: a, pollAfter: z } = vote;
+    $('pollText').textContent = a < 0 ? '' : z < 0 ? `Vorhin war Ihre Mehrheit für „${OPTIONS[a]}“.` : a === z ? `Vorhin wie jetzt: „${OPTIONS[a]}“.` : `Vorhin „${OPTIONS[a]}“, jetzt „${OPTIONS[z]}“.`;
+  }
+  draw();
+}
+
+// ---------- the gates ----------
+{
+  const G = [...$('gates').querySelectorAll('div')], P = $('parcel'); let run = 0, step = 0;
+  const at = i => { P.style.left = (i + 0.5) / 6 * 100 + '%'; };
+  function clear() { run++; G.forEach(d => d.className = ''); P.className = ''; P.textContent = ''; at(0); $('gateSay').textContent = 'Eine KI hat etwas am Programm geändert. Darf es zum Kunden?'; }
+  async function send(bad) {
+    clear(); const id = run; P.classList.toggle('bad', bad); P.textContent = bad ? '!' : '';
+    $('gateSay').textContent = bad ? 'Diesmal steckt ein Fehler drin …' : 'Unterwegs …';
+    for (let i = 1; i < 6; i++) {
+      await wait(750); if (id !== run) return; at(i); await wait(500); if (id !== run) return;
+      if (bad && i === 2) { G[i].className = 'no'; $('gateSay').textContent = 'Durchgefallen! Zurück an die KI.'; await wait(900); if (id === run) at(0); return; }
+      G[i].className = 'ok';
+    }
+    P.textContent = '✓'; $('gateSay').textContent = 'Alle Prüfungen bestanden. Aber hätten sie einen Fehler auch bemerkt?';
+  }
+  $('sendGood').onclick = () => { step = Math.max(step, 1); send(false); }; $('sendBad').onclick = () => { step = 2; send(true); };
+  clear(); Slide.pulse = { next() { if (step > 1) return false; send(step === 1); step++; return true; } };
+}
+
+// ---------- consequences ----------
+{
+  const mini = (label, value, share) => `<div class="mini"><b>${value}</b> ${label}<div class="bar-line"><i style="width:${share}%"></i></div></div>`;
+  const TOPICS = [
+    ['Arbeitsplätze', '<div><h3>Etwa gleich viele Stellen verschwinden und entstehen. Aber nicht dieselben.</h3><p>So rechnet ein Szenario für Deutschland, wenn sich KI in den nächsten 15 Jahren verbreitet.</p><p class="q">Welchen Teil Ihrer Arbeit würden Sie gern abgeben? Welchen auf keinen Fall?</p></div>',
+      mini('Stellen fallen weg', 'rund 800.000', 100) + mini('Stellen entstehen neu', 'rund 800.000', 100), 'Quelle: Institut für Arbeitsmarkt- und Berufsforschung (IAB), Forschungsbericht 23/2025'],
+    ['Cybersicherheit', '<div><h3>Dasselbe Werkzeug findet Lücken für Einbrecher und für Schlosser.</h3><p>KI findet Schwachstellen in Computern immer schneller. Wer angreift, wird schneller. Wer verteidigt, auch.</p><p class="q">Wann haben Sie zuletzt ein Update installiert?</p></div>',
+      '<p class="quote">Wer Böses tun wolle, habe ein neues Werkzeug. „Genauso aber haben sie, wenn sie Gutes tun wollen, auch ein Werkzeug.“<small>Konrad Rieck, TU Berlin</small></p>', 'Quelle: tagesschau.de, 17.9.2026'],
+    ['Energie', '<div><h3>Rechenzentren könnten 2030 fast doppelt so viel Strom brauchen wie 2025.</h3><p>KI ist der wichtigste Treiber. Eine einzelne Frage braucht wenig, aber es sind sehr viele.</p><p class="q">Wofür lohnt es sich, und wofür nicht?</p></div>',
+      mini('im Jahr 2025', '485 TWh', 51) + mini('im Jahr 2030, Prognose', '950 TWh', 100) + '<p>Zum Vergleich: Ganz Deutschland verbraucht rund 520 TWh im Jahr.</p>', 'Quellen: Internationale Energieagentur 2026, BDEW. Weltweit alle Rechenzentren, nicht nur KI.'],
+    ['Ausbruch', '<div><h3>Eine Test-KI brach aus ihrer gesicherten Umgebung aus.</h3><p>Software von OpenAI drang 2026 bei Tests in Systeme der Firma Hugging Face ein. War das die Maschine oder waren es die Menschen?</p><p class="q">Wer haftet, wenn eine Maschine „nur ihre Aufgabe löst“?</p></div>',
+      '<p class="quote">Die Software sei „eigenständig“ ausgebrochen. Die Sorge wächst, dass KI der Kontrolle entgleitet.<small>So berichtet es tagesschau.de</small></p><p class="quote">„Ich weiß von keinem Fall, wo ein Modell mal wirklich etwas ganz eigenständig gemacht hat.“<small>Konrad Rieck, TU Berlin. Er sieht die Fehler bei den Leuten, die die Versuche ausgeführt haben.</small></p>', 'Quellen: zwei Berichte auf tagesschau.de, 17.9.2026'],
+  ];
+  const bs = TOPICS.map(([name, left, right, source]) => { const b = make('button', $('topics'), name); b.onclick = () => { bs.forEach(x => x.setAttribute('aria-pressed', x === b)); $('topic').innerHTML = `${left}<div>${right}</div>`; $('topicSource').textContent = source; }; return b; });
+}
+
+// ---------- cards that open ----------
+function cards(box, list) {
+  const bs = list.map(([head, text]) => { const b = make('button', box, `<b>${head}</b><span>${text}</span>`, 'flip'); b.onclick = () => b.classList.toggle('open'); return b; });
+  return { next() { const b = bs.find(x => !x.classList.contains('open')); b?.classList.add('open'); return !!b; } };
+}
+Slide.tips = cards($('tipBox'), [
+  ['1. Erst prüfen, dann glauben', 'Bei Gesundheit, Geld und Recht immer eine zweite Quelle. Flüssig geschrieben heißt nicht richtig.'],
+  ['2. Nichts Geheimes eintippen', 'Keine Passwörter, Diagnosen oder Kontodaten. Was Sie eingeben, liegt auf fremden Rechnern.'],
+  ['3. Ein Familien-Codewort', 'KI kann Stimmen nachmachen. Ruft „das Enkelkind“ in Not an: Codewort erfragen, auflegen, selbst zurückrufen.'],
+]);
+Slide.extra = cards($('extraBox'), [
+  ['Beeindruckend', '10.000 KI-Agenten rechneten 88 Stunden lang. Ein Prüfprogramm hat den Beweis nachgerechnet.'],
+  ['Ernüchternd', '166 Seiten, kaum lesbar. Fachleute sagen, man habe daraus bisher wenig gelernt. Manche fragen, ob es überhaupt das gemeinte Rätsel war.'],
+  ['Umstritten', 'Zwei Forscher waren mit KI-Hilfe schon weit gekommen. Einer von ihnen gehört zu Anthropic, einem Konkurrenten von OpenAI. Wem gebührt die Ehre?'],
+]);
+
+// ---------- title: neurons that light up near the mouse ----------
+{
+  const c = $('stars'), g = c.getContext('2d'); let mouse = [0.7, 0.4], dots = [];
+  const layers = [4, 7, 9, 7, 3];
+  layers.forEach((n, l) => { for (let i = 0; i < n; i++) dots.push({ l, x: 0.66 + l * 0.073, y: 0.5 + (i - (n - 1) / 2) * 0.094, v: 0 }); });
+  const links = dots.flatMap(a => dots.filter(b => b.l === a.l + 1).map(b => [a, b, Math.random() * 2 - 1]));
+  c.onpointermove = e => { mouse = [e.offsetX / c.clientWidth, e.offsetY / c.clientHeight]; Slide.title.moved = performance.now(); };
+  Slide.title = { moved: -1e9, frame(now) {
+    const w = c.clientWidth, h = c.clientHeight, r = devicePixelRatio || 1; if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+    g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+    if (!calm && now - this.moved > 3000) mouse = [0.66, 0.5 + 0.3 * Math.sin(now / 1700)];
+    for (const d of dots) {
+      const input = links.filter(k => k[1] === d), z = d.l ? input.reduce((s, k) => s + k[0].v * k[2], 0) * 1.6 : 0;
+      const near = Math.exp(-(((d.x - mouse[0]) * w) ** 2 + ((d.y - mouse[1]) * h) ** 2) / (0.09 * w) ** 2);
+      d.v += (Math.max(-1, Math.min(1, Math.tanh(z) * (d.l ? 1 : 0) + near)) - d.v) * 0.07;
+    }
+    for (const [a, b, k] of links) { const s = a.v * k; g.strokeStyle = s > 0 ? '#5aa2f5' : '#f08a5c'; g.globalAlpha = 0.07 + Math.min(0.8, Math.abs(s)); g.lineWidth = 1 + Math.abs(s) * 3; g.beginPath(); g.moveTo(a.x * w, a.y * h); g.lineTo(b.x * w, b.y * h); g.stroke(); }
+    g.globalAlpha = 1;
+    for (const d of dots) { const s = Math.abs(d.v); g.fillStyle = s < 0.08 ? '#3a4a5e' : d.v > 0 ? '#5aa2f5' : '#f08a5c'; g.beginPath(); g.arc(d.x * w, d.y * h, h * (0.012 + s * 0.012), 0, 7); g.fill(); }
+  } };
+  (function tick(now) { if (slides[current]?.id === 'title') Slide.title.frame(now || 0); requestAnimationFrame(tick); })();
+}
+
+// ---------- changing slides ----------
+let started = 0, notes = null;
+try { started = +sessionStorage.getItem('started') || 0; } catch {}
+function keepStart(t) { started = t; try { sessionStorage.setItem('started', t); } catch {} }
+function fit() {               // lessons fill the slide, whatever the projector's resolution
+  const s = slides[current], f = s?.querySelector('iframe'); if (!f) return;
+  const w = s.clientWidth, h = s.clientHeight - parseFloat(getComputedStyle(s).paddingTop), z = Math.min(h / s.dataset.fit, w / (s.dataset.wide || 1180));
+  f.style.width = w / z + 'px'; f.style.height = h / z + 'px'; f.style.transform = `scale(${z})`;
+}
+function go(i) {
+  i = Math.max(0, Math.min(slides.length - 1, i)); $('overview').hidden = true;
+  if (i === current) return;
+  if (current === 0 && i > 0 && !started) keepStart(Date.now());
+  slides[current]?.classList.remove('on'); current = i; const s = slides[i]; s.classList.add('on');
+  if (s.dataset.src && !s.querySelector('iframe')) { const f = make('iframe', s); f.title = s.dataset.name; fit(); f.src = s.dataset.src; }
+  fit(); Slide[s.id]?.enter?.();
+  $('dockName').textContent = s.dataset.name; $('dockWay').style.width = i / (slides.length - 2) * 100 + '%'; $('dockWay').style.maxWidth = '100%'; $('dockNo').textContent = `${i + 1} / ${slides.length}`;
+  history.replaceState(null, '', '#' + s.id); updateNotes();
+}
+const forth = () => { if (!Slide[slides[current].id]?.next?.()) go(current + 1); }, back = () => go(current - 1);
+function key(k) {
+  if (!$('black').hidden) { $('black').hidden = true; return true; }
+  if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') forth();
+  else if (k === 'ArrowLeft' || k === 'PageUp') back();
+  else if (k === 'Home') go(0);
+  else if (k === 'o') overview();
+  else if (k === 'n') openNotes();
+  else if (k === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+  else if (k === '.') $('black').hidden = false;
+  else if (k === 'Escape') $('overview').hidden = true;
+  else return false;
+  return true;
+}
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target.matches?.('input') && e.key.startsWith('Arrow') || e.target.matches?.('button') && e.key === ' ') return;
+  if (key(e.key)) e.preventDefault();
+});
+addEventListener('message', e => { if ([...document.querySelectorAll('iframe')].some(f => f.contentWindow === e.source) && typeof e.data?.key === 'string') key(e.data.key); });
+addEventListener('resize', fit); addEventListener('hashchange', () => go(slides.findIndex(s => '#' + s.id === location.hash)));
+$('forth').onclick = forth; $('back').onclick = back; $('toOverview').onclick = overview; $('toNotes').onclick = openNotes; $('black').onclick = () => $('black').hidden = true;
+function overview() {
+  const o = $('overview'); if (!o.hidden) { o.hidden = true; return; }
+  o.replaceChildren(); slides.forEach((s, i) => { const b = make('button', o, `${i + 1}. ${s.dataset.name}<small>${num(+s.dataset.min)} min${s.dataset.src ? ', Live-Demo' : ''}</small>`); b.setAttribute('aria-pressed', i === current); b.onclick = () => go(i); });
+  o.hidden = false; o.children[current].focus();
+}
+
+// ---------- notes in a second window ----------
+const clock = min => `${min < 0 ? '−' : ''}${Math.floor(Math.abs(min))}:${String(Math.floor(Math.abs(min) * 60 % 60)).padStart(2, '0')}`;
+const planned = i => slides.slice(0, i).reduce((s, x) => s + +x.dataset.min, 0), TOTAL = planned(slides.length);
+function openNotes() {
+  notes = open('', 'notizen', 'width=900,height=640'); if (!notes) return;
+  notes.document.body.innerHTML = `<style>body{font:22px/1.5 system-ui,sans-serif;margin:24px;color:#1b2430}h1{font-size:30px;margin:0 0 12px}#t{display:flex;gap:28px;font-variant-numeric:tabular-nums;border-bottom:1px solid #d5dae1;padding-bottom:12px;margin-bottom:16px;align-items:center}#t b{font-size:38px}#x{white-space:pre-line;font-size:25px}#u{color:#556070;margin-top:24px}button{font:inherit}</style><div id="t"><b id="c"></b><span id="d"></span><button id="r">Uhr zurücksetzen</button></div><h1 id="h"></h1><div id="x"></div><div id="u"></div>`;
+  notes.document.title = 'Notizen'; notes.document.getElementById('r').onclick = () => { keepStart(current ? Date.now() : 0); updateNotes(); };
+  notes.onkeydown = e => { if (key(e.key)) e.preventDefault(); };
+  updateNotes();
+}
+function updateNotes() {
+  if (!notes || notes.closed) return;
+  const d = id => notes.document.getElementById(id), s = slides[current], next = slides[current + 1]; if (!d('c')) return;
+  const used = started ? (Date.now() - started) / 60000 : 0, from = planned(current), to = from + +s.dataset.min;
+  d('c').textContent = `${clock(used)} / ${clock(TOTAL)}`;
+  d('d').textContent = !started ? 'Die Uhr startet beim ersten Weiterschalten.' : used > to ? `${clock(used - to)} hinter dem Plan` : used < from ? `${clock(from - used)} vor dem Plan` : 'im Plan';
+  d('h').textContent = s.dataset.name; d('x').textContent = s.querySelector('aside').textContent; d('u').textContent = next ? `Danach: ${next.dataset.name}` : 'Letzte Folie';
+}
+setInterval(updateNotes, 1000);
+go(Math.max(0, slides.findIndex(s => '#' + s.id === location.hash)));
+</script>
+</body>
+</html>

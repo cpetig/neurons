@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can you trust the machine?</title>
+<link rel="stylesheet" href="common.css">
+<style>
+.stage { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+#car { width: 100%; display: block; max-height: 44vh; }
+#car .part { cursor: pointer; }
+#car .part:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
+.parts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.parts button.broken { background: var(--bad); border-color: var(--bad); color: #fff; }
+#report { list-style: none; margin: 0; padding: 0; min-height: 15em; font-size: 20px; }
+#report li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+#report b.ok { color: var(--good); } #report b.no { color: var(--bad); }
+#stamp { font-size: clamp(21px, 2vw, 28px); font-weight: 800; border: 4px solid; border-radius: 12px; padding: 8px 14px; margin-top: 14px; text-align: center; transform: rotate(-2deg); }
+#stamp.ok { color: var(--good); } #stamp.no { color: var(--bad); }
+#behind { margin-top: 14px; }
+.steps { margin: 6px 0 0; padding-left: 1.4em; font-size: 20px; }
+.steps li { margin: 5px 0; } .steps s { color: var(--soft); }
+code { font: 600 18px ui-monospace, Consolas, monospace; background: var(--bg); padding: 2px 8px; border-radius: 6px; }
+</style>
+<script src="embed.js"></script>
+</head>
+<body>
+<div class="app">
+  <div id="top"></div>
+  <div class="controls">
+    <button id="go" class="main" data-t="go"></button>
+    <div class="seg" id="who" role="group"><button data-who="0"></button><button data-who="1"></button></div>
+    <button id="peek"></button>
+    <button id="repair" data-t="repair"></button>
+  </div>
+  <div class="stage">
+    <section class="card">
+      <h2 data-t="carTitle"></h2>
+      <svg id="car" viewBox="0 0 640 300" role="group">
+        <path d="M0 262H640" stroke="#d5dae1" stroke-width="4"/>
+        <path d="M60 215V165Q62 142 100 136L175 128L235 74Q246 64 264 64H400Q418 64 430 76L480 130L560 142Q590 148 590 178V215Q590 224 580 224H70Q60 224 60 215Z" fill="#7f93ab"/>
+        <path d="M198 128L247 84Q252 79 260 79H322V128Z M336 79H396Q404 79 410 85L450 128H336Z" fill="#e6edf5"/>
+        <path d="M329 134V218" stroke="#66798f" stroke-width="3"/>
+        <g class="part" data-part="steering"><rect x="205" y="80" width="112" height="50" fill="transparent"/><g id="wheel"><ellipse cx="250" cy="112" rx="8" ry="20" fill="none" stroke="#1b2430" stroke-width="6" transform="rotate(20 250 112)"/><path d="M250 112L222 126" stroke="#1b2430" stroke-width="6"/></g></g>
+        <g class="part" data-part="light"><path id="beam" d="M60 160L0 140V206L60 180Z" fill="#ffe68a"/><rect id="lamp" x="58" y="154" width="24" height="30" rx="8" fill="#ffd23c" stroke="#1b2430" stroke-width="3"/><path id="crack" d="M61 158L72 168L65 172L79 182" stroke="#c2324a" stroke-width="4" fill="none"/></g>
+        <g class="part" data-part="tyre"><g id="tyre"><circle cx="490" cy="222" r="42" fill="#1b2430"/><circle cx="490" cy="222" r="22" fill="#d5dae1"/></g></g>
+        <g class="part" data-part="brake"><circle cx="160" cy="222" r="42" fill="#1b2430"/><circle cx="160" cy="222" r="25" fill="#d5dae1"/><g id="brake"><circle cx="160" cy="222" r="17" fill="none" stroke="#8a97a6" stroke-width="7"/><path d="M160 199A23 23 0 0 1 183 222" fill="none" stroke="#c2324a" stroke-width="10"/></g><path id="nobrake" d="M148 210L172 234M172 210L148 234" stroke="#c2324a" stroke-width="6"/></g>
+      </svg>
+      <div class="parts" id="parts"></div>
+      <p class="hint" data-t="carHint"></p>
+    </section>
+    <section class="card">
+      <h2 id="reportTitle"></h2>
+      <ul id="report"></ul>
+      <div id="stamp" hidden></div>
+    </section>
+  </div>
+  <section class="card" id="behind" hidden>
+    <h2 id="behindTitle"></h2>
+    <ol class="steps" id="steps"></ol>
+    <p class="hint" id="moral"></p>
+  </section>
+</div>
+<script src="common.js"></script>
+<script>
+const PARTS = ['brake', 'steering', 'light', 'tyre'];
+// The two inspectors. This is the whole difference between them.
+const INSPECTORS = [
+  (part, car) => true,               // writes a nice line, never looks at the car
+  (part, car) => !car[part],         // looks at the part
+];
+const TEXT = {
+  de: {
+    title: 'Kann man der Maschine trauen?', go: 'Prüfung starten', repair: 'Alles reparieren', open: 'Hinter die Kulissen', close: 'Vorhang zu',
+    who: ['Prüfer A', 'Prüfer B'], carTitle: 'Das Auto', carHint: 'Tippen Sie auf ein Teil, um es kaputt zu machen. Merkt der Prüfer es?',
+    parts: { brake: 'Bremse', steering: 'Lenkung', light: 'Licht', tyre: 'Reifen' }, report: w => `Prüfbericht von ${w}`,
+    line: p => `Prüfe ${p} …`, ok: 'in Ordnung ✓', no: 'DEFEKT ✗', pass: 'BESTANDEN', fail: 'NICHT BESTANDEN',
+    hello: ['Eine KI sollte eine Prüfung schreiben.', 'Hier ist das Ergebnis als Auto-Prüfung nachgestellt. Starten Sie die Prüfung.'],
+    running: ['Die Prüfung läuft …', 'Jeder Schritt wird sauber dokumentiert.'],
+    good: ['Alles in Ordnung. Wirklich?', 'Machen Sie ein Teil kaputt und prüfen Sie noch einmal.'],
+    missed: ['Kaputt, aber bestanden!', 'Der Bericht sieht genauso überzeugend aus wie vorher. Schauen Sie hinter die Kulissen.'],
+    caught: ['Prüfer B hat es gemerkt.', 'Erst jetzt wissen wir, dass seine Prüfung etwas taugt. Einen Rauchmelder testet man mit Rauch.'],
+    sabotage: ['Sie haben einen Fehler eingebaut.', 'Eine gute Prüfung muss ihn jetzt finden. Starten Sie sie noch einmal.'],
+    fixed: ['Alles ist wieder ganz.', 'Starten Sie die Prüfung.'],
+    chosen: w => [`Jetzt prüft ${w}.`, 'Starten Sie die Prüfung.'],
+    peekA: ['Es sah aus wie eine Prüfung. Es war keine.', 'Prüfer A hat das Auto nie angesehen.'],
+    peekB: ['Prüfer B schaut wirklich hin.', 'Von außen sehen beide Berichte gleich aus, solange nichts kaputt ist.'],
+    behind: w => `Was ${w} wirklich tut`, stepsA: ['„Prüfe Bremse … in Ordnung“ aufschreiben', 'Dasselbe für die übrigen Teile aufschreiben', '<s>Das Auto ansehen</s>', '„Bestanden“ melden, immer. Im Programm: <code>return 0</code>'],
+    stepsB: ['Ein Teil des Autos ansehen', 'Aufschreiben, was er gesehen hat', 'Das für jedes Teil wiederholen', '„Bestanden“ nur melden, wenn kein Teil defekt ist'],
+    moralA: 'So ist es wirklich passiert: Eine KI schrieb einen Softwaretest, der ausführlich erklärte, was er alles prüft, und dann immer „in Ordnung“ meldete. Geprüft wurde nichts.',
+    moralB: 'Die Regel dahinter: Eine Prüfung zählt erst, wenn sie an einem absichtlich eingebauten Fehler durchgefallen ist. Bis dahin ist jede Ausgabe eine Behauptung, egal ob von Mensch oder KI.',
+  },
+  en: {
+    title: 'Can you trust the machine?', go: 'Start inspection', repair: 'Repair everything', open: 'Look behind the scenes', close: 'Close the curtain',
+    who: ['Inspector A', 'Inspector B'], carTitle: 'The car', carHint: 'Tap a part to break it. Will the inspector notice?',
+    parts: { brake: 'Brake', steering: 'Steering', light: 'Light', tyre: 'Tyre' }, report: w => `Report by ${w}`,
+    line: p => `Checking ${p.toLowerCase()}…`, ok: 'fine ✓', no: 'BROKEN ✗', pass: 'PASSED', fail: 'FAILED',
+    hello: ['An AI was asked to write a test.', 'Here is the result, re-enacted as a car inspection. Start the inspection.'],
+    running: ['Inspection in progress…', 'Every step is neatly documented.'],
+    good: ['Everything is fine. Really?', 'Break a part and inspect again.'],
+    missed: ['Broken, yet passed!', 'The report looks just as convincing as before. Look behind the scenes.'],
+    caught: ['Inspector B noticed.', 'Only now do we know that this inspection is worth something. You test a smoke detector with smoke.'],
+    sabotage: ['You have planted a fault.', 'A good inspection must find it now. Start it again.'],
+    fixed: ['Everything is whole again.', 'Start the inspection.'],
+    chosen: w => [`${w} is on duty now.`, 'Start the inspection.'],
+    peekA: ['It looked like an inspection. It was not one.', 'Inspector A never looked at the car.'],
+    peekB: ['Inspector B really looks.', 'From the outside, both reports are identical as long as nothing is broken.'],
+    behind: w => `What ${w} really does`, stepsA: ['Write down “Checking brake… fine”', 'Write down the same for the other parts', '<s>Look at the car</s>', 'Report “passed”, always. In the program: <code>return 0</code>'],
+    stepsB: ['Look at one part of the car', 'Write down what was seen', 'Repeat for every part', 'Report “passed” only if no part is broken'],
+    moralA: 'This really happened: an AI wrote a software test that explained at length what it was checking and then always reported “fine”. Nothing was checked.',
+    moralB: 'The rule behind it: a check only counts once it has failed on a deliberately planted fault. Until then, every output is a claim, whether it comes from a person or an AI.',
+  },
+};
+let car = {}, who = 0, lines = [], done = false, running = false, peek = false, run = 0;
+const buttons = PARTS.map(p => { const b = document.createElement('button'); b.onclick = () => toggle(p); $('parts').append(b); return b; });
+function clear() { run++; lines = []; done = running = false; }
+function toggle(p) { clear(); car[p] = !car[p]; Page.say(PARTS.some(q => car[q]) ? 'sabotage' : 'fixed'); render(); }
+function render() {
+  const T = Page.T(), name = T.who[who];
+  buttons.forEach((b, i) => { const p = PARTS[i]; b.textContent = T.parts[p] + (car[p] ? ' ✗' : ''); b.classList.toggle('broken', !!car[p]); b.setAttribute('aria-pressed', !!car[p]); });
+  document.querySelectorAll('[data-who]').forEach(b => { b.textContent = T.who[b.dataset.who]; b.setAttribute('aria-pressed', +b.dataset.who === who); });
+  $('car').setAttribute('aria-label', T.carTitle);
+  $('beam').style.display = car.light ? 'none' : ''; $('lamp').setAttribute('fill', car.light ? '#8a97a6' : '#ffd23c'); $('crack').style.display = car.light ? '' : 'none';
+  $('tyre').setAttribute('transform', car.tyre ? 'translate(0 98) scale(1 .625)' : '');
+  $('brake').style.display = car.brake ? 'none' : ''; $('nobrake').style.display = car.brake ? '' : 'none';
+  $('wheel').setAttribute('transform', car.steering ? 'translate(26 12) rotate(75 250 112)' : '');
+  $('reportTitle').textContent = T.report(name); $('go').disabled = running;
+  $('report').replaceChildren(...lines.map(({ p, ok }) => {
+    const li = document.createElement('li'); li.innerHTML = '<span></span><b></b>'; li.firstChild.textContent = T.line(T.parts[p]);
+    if (ok !== undefined) { li.lastChild.textContent = ok ? T.ok : T.no; li.lastChild.className = ok ? 'ok' : 'no'; }
+    return li;
+  }));
+  const pass = lines.every(l => l.ok);
+  $('stamp').hidden = !done; $('stamp').textContent = pass ? T.pass : T.fail; $('stamp').className = pass ? 'ok' : 'no';
+  $('peek').textContent = peek ? T.close : T.open; $('peek').setAttribute('aria-expanded', peek);
+  $('behind').hidden = !peek; $('behindTitle').textContent = T.behind(name);
+  $('steps').innerHTML = (who ? T.stepsB : T.stepsA).map(s => `<li>${s}</li>`).join(''); $('moral').textContent = who ? T.moralB : T.moralA;
+}
+const wait = ms => new Promise(ok => setTimeout(ok, calm ? 60 : ms));
+async function inspect() {
+  clear(); const id = run; running = true; Page.say('running'); render();
+  for (const p of PARTS) {
+    lines.push({ p }); render(); await wait(650); if (id !== run) return;
+    lines.at(-1).ok = INSPECTORS[who](p, car); render(); await wait(250); if (id !== run) return;
+  }
+  running = false; done = true;
+  const broken = PARTS.some(p => car[p]);
+  broken ? who ? Page.say('caught', [], 'good') : Page.say('missed', [], 'bad') : Page.say('good');
+  render();
+}
+$('go').onclick = inspect;
+$('repair').onclick = () => { clear(); car = {}; Page.say('fixed'); render(); };
+document.querySelectorAll('[data-who]').forEach(b => b.onclick = () => { clear(); who = +b.dataset.who; peek = false; Page.say('chosen', [() => Page.T().who[who]]); render(); });
+$('peek').onclick = () => { peek = !peek; if (peek) Page.say(who ? 'peekB' : 'peekA', [], who ? 'good' : 'bad'); render(); if (peek) $('behind').scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' }); };
+document.querySelectorAll('#car .part').forEach(e => e.onclick = () => toggle(e.dataset.part));
+Page.start(TEXT, render);
+</script>
+</body>
+</html>
